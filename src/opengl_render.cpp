@@ -3,6 +3,23 @@
 
 #include "opengl_render.h"
 
+static GLuint compileShader(GLenum type,const char* souce){
+ 
+	GLuint shader=glCreateShader(type);
+	glShaderSouce(shader,1,&source,nullptr);
+	glCompileShader(shader);
+	GLuint success=GL_FALSE;
+	glGetShaderiv(shader,GL_COMPILE_STATUS,&success);
+	if(!success){
+		char infoLog[512];
+		glGetShaderInfoLog(shader.sizeof(infoLog),nullptr,infoLog);
+		cerr << "shader compilationn failed:" << infoLog << endl;
+		glDeleteShader(shader);
+		return 0;
+	}
+	return shader;
+
+}
 
 // Constructor
 OpenGLRenderer::OpenGLRenderer()
@@ -96,6 +113,41 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
     // Set viewport
     glViewport(0, 0, imgWidth, imgHeight);
 
+    // VERTEX SHADER
+	
+    const char* vertex_shader=R"(
+	#version 330 core
+	layout (location=0) in vec2 Position;
+	layout (location=1) in vec2 texCoord;
+	out vec2 TexCoord;
+	void main(){
+	gl_Position=vec4(Position,0.0,1.0);
+	TexCoord=texCoord;
+	}
+	)";
+    GLunit vertexShader = compileShader(GL_VERTEX_SHADER,vertex_shader);
+    if( vertexShader == 0){
+	    cleanup();
+	    return false;
+    }
+
+    //Create Shader Program
+
+    shaderProgram = glCreateProgram();
+    glAttachShader(shaderProgram,vertexShader);
+    glLinkProgram(shaderProgram);
+    GLunit success = GL_FALSE;
+    glGetProgramiv(shaderProgram,GL_LINK_STATUS,&success);;
+	
+    if(!sucess){
+	char infoLog[512];
+	glGetProgramInfoLog(shaderProgram,sizeof(infoLog),nullptr,infoLog);
+	cerr << "shader linking failed " << infoLog << endl;
+	glDeleteShader(vertexShader);
+	cleanup();
+	return false;
+    }
+    glDeleteShader(vertexShader);
 
     // --------------------------------
     // Fullscreen Quad
@@ -108,10 +160,8 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
         -1.0f, -1.0f,      0.0f, 1.0f,
          1.0f, -1.0f,      1.0f, 1.0f,
         -1.0f,  1.0f,      0.0f, 0.0f,
+         1.0f, -1.0f,      1.0f, 1.0f
 
-         1.0f, -1.0f,      1.0f, 1.0f,
-         1.0f,  1.0f,      1.0f, 0.0f,
-        -1.0f,  1.0f,      0.0f, 0.0f
     };
 
     // Generate VAO and VBO
@@ -165,7 +215,7 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
 
     glBindTexture(GL_TEXTURE_2D, texture);
 
-    glTexParameteri(
+    /*glTexParameteri(
         GL_TEXTURE_2D,
         GL_TEXTURE_MIN_FILTER,
         GL_LINEAR
@@ -175,7 +225,7 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
         GL_TEXTURE_2D,
         GL_TEXTURE_MAG_FILTER,
         GL_LINEAR
-    );
+    );*/
 
     // Allocate texture memory based on selected filter
     if (channels == 1)
@@ -350,7 +400,7 @@ bool OpenGLRenderer::updateTexture()
     glBindTexture(GL_TEXTURE_2D, texture);
 
     // Ensure correct pixel row alignment
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    //glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
     if (channels == 1)
     {
