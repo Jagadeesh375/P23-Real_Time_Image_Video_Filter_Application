@@ -23,7 +23,7 @@ private:
 
     // Pixel Buffer Object
     GLuint PBO;
-
+    GLint shaderProgram;
     // CUDA graphics resource
     cudaGraphicsResource* cudaPBO;
 
@@ -47,6 +47,8 @@ public:
 
     // Update texture using PBO
     bool updateTexture();
+
+    void render();
 
     // Window management
     bool windowShouldClose();

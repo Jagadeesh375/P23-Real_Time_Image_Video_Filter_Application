@@ -1,18 +1,18 @@
 #include <iostream>
 #include <cstddef>
-
+using namespace std;
 #include "opengl_render.h"
 
-static GLuint compileShader(GLenum type,const char* souce){
+static GLuint compileShader(GLenum type,const char* source){
  
 	GLuint shader=glCreateShader(type);
-	glShaderSouce(shader,1,&source,nullptr);
+	glShaderSource(shader,1,&source,nullptr);
 	glCompileShader(shader);
-	GLuint success=GL_FALSE;
+	GLint success=GL_FALSE;
 	glGetShaderiv(shader,GL_COMPILE_STATUS,&success);
 	if(!success){
 		char infoLog[512];
-		glGetShaderInfoLog(shader.sizeof(infoLog),nullptr,infoLog);
+		glGetShaderInfoLog(shader,sizeof(infoLog),nullptr,infoLog);
 		cerr << "shader compilationn failed:" << infoLog << endl;
 		glDeleteShader(shader);
 		return 0;
@@ -30,6 +30,7 @@ OpenGLRenderer::OpenGLRenderer()
     VBO = 0;
     texture = 0;
     PBO = 0;
+    shaderProgram=0;
 
     cudaPBO = nullptr;
 
@@ -125,21 +126,53 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
 	TexCoord=texCoord;
 	}
 	)";
-    GLunit vertexShader = compileShader(GL_VERTEX_SHADER,vertex_shader);
+
+    // Fragment Shader
+     
+	const char * fragment_shader= R"(
+	#version 330 core
+	in vec2 TexCoord;	
+	out vec4 FragColor;
+	uniform sampler2D screenTexture;
+	uniform int isGrayscale;
+	void main()	
+	{
+    	vec4 color = texture(screenTexture, TexCoord);
+    	if (isGrayscale == 1)
+    	{
+        // Replicate single-channel intensity into RGB
+        FragColor = vec4(color.r, color.r, color.r, 1.0);
+    	}
+    	else
+    	{
+        // Inversion and box blur
+        FragColor = vec4(color.rgb, 1.0);
+    	}
+	}
+	)";
+
+    GLuint vertexShader = compileShader(GL_VERTEX_SHADER,vertex_shader);
     if( vertexShader == 0){
 	    cleanup();
 	    return false;
     }
 
-    //Create Shader Program
+    GLuint fragmentShader = compileShader(GL_FRAGMENT_SHADER,fragment_shader);
+    if( fragmentShader == 0){
+	    glDeleteShader(vertexShader);
+	    cleanup();
+	    return false;
+    }
 
+    //Create Shader Program
     shaderProgram = glCreateProgram();
     glAttachShader(shaderProgram,vertexShader);
+    glAttachShader(shaderProgram,fragmentShader);
     glLinkProgram(shaderProgram);
-    GLunit success = GL_FALSE;
+    GLint success = GL_FALSE;
     glGetProgramiv(shaderProgram,GL_LINK_STATUS,&success);;
 	
-    if(!sucess){
+    if(!success){
 	char infoLog[512];
 	glGetProgramInfoLog(shaderProgram,sizeof(infoLog),nullptr,infoLog);
 	cerr << "shader linking failed " << infoLog << endl;
@@ -148,6 +181,13 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
 	return false;
     }
     glDeleteShader(vertexShader);
+    glDeleteShader(fragmentShader);
+
+    glUseProgram(shaderProgram);
+    GLuint texLocation=glGetUniformLocation(shaderProgram,"screenTexture");
+    glUniform1i(texLocation,0);
+    GLuint grayLocation = glGetUniformLocation(shaderProgram, "isGrayscale");
+    glUniform1i(grayLocation, selectedFilter == 2 ? 1 : 0);
 
     // --------------------------------
     // Fullscreen Quad
@@ -160,7 +200,7 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
         -1.0f, -1.0f,      0.0f, 1.0f,
          1.0f, -1.0f,      1.0f, 1.0f,
         -1.0f,  1.0f,      0.0f, 0.0f,
-         1.0f, -1.0f,      1.0f, 1.0f
+         1.0f,  1.0f,      1.0f, 0.0f
 
     };
 
@@ -215,7 +255,7 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
 
     glBindTexture(GL_TEXTURE_2D, texture);
 
-    /*glTexParameteri(
+    glTexParameteri(
         GL_TEXTURE_2D,
         GL_TEXTURE_MIN_FILTER,
         GL_LINEAR
@@ -225,7 +265,7 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
         GL_TEXTURE_2D,
         GL_TEXTURE_MAG_FILTER,
         GL_LINEAR
-    );*/
+    );
 
     // Allocate texture memory based on selected filter
     if (channels == 1)
@@ -272,7 +312,7 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
 
     // Calculate PBO memory size based on channel count
     size_t pboSize =
-        static_cast<size_t>(imgWidth) * imgHeight * channels;
+        imgWidth * imgHeight * channels;
 
     glBufferData(
         GL_PIXEL_UNPACK_BUFFER,
@@ -284,9 +324,7 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
     glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 
 
-    // --------------------------------
     // Register PBO with CUDA
-    // --------------------------------
 
     cudaError_t cudaStatus = cudaGraphicsGLRegisterBuffer(
         &cudaPBO,
@@ -399,8 +437,6 @@ bool OpenGLRenderer::updateTexture()
 
     glBindTexture(GL_TEXTURE_2D, texture);
 
-    // Ensure correct pixel row alignment
-    //glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 
     if (channels == 1)
     {
@@ -451,6 +487,42 @@ bool OpenGLRenderer::windowShouldClose()
 
     return glfwWindowShouldClose(window);
 }
+void OpenGLRenderer::render()
+{
+    // Clear window
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    // Activate shader program
+    glUseProgram(shaderProgram);
+
+    // Activate texture unit 0
+    glActiveTexture(GL_TEXTURE0);
+
+    // Bind texture
+    glBindTexture(GL_TEXTURE_2D, texture);
+
+    // Bind VAO
+    glBindVertexArray(VAO);
+
+    // Draw fullscreen quad
+    glDrawArrays(
+        GL_TRIANGLE_STRIP,
+        0,
+        4
+    );
+
+    // Unbind resources
+    glBindVertexArray(0);
+
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    // Display rendered frame
+    glfwSwapBuffers(window);
+
+}
+
 
 
 // Cleanup OpenGL and CUDA resources
