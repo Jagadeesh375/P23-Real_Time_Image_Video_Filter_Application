@@ -177,7 +177,7 @@ void Application::run()
             std::cerr << "Texture update failed!" << std::endl;
             break;
         }
-
+	renderer.render();
         // Process window events
         glfwPollEvents();
 
