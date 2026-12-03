@@ -50,7 +50,7 @@ bool Inversion::initialize(int width, int height)
     size_t size = static_cast<size_t>(width) * height * 3;
 
     // Allocate only input memory
-    if (cudaMalloc(reinterpret_cast<void**>(&d_input), size) != cudaSuccess)
+    if (cudaMalloc(&d_input, size) != cudaSuccess)
     {
         std::cerr << "Failed to allocate input memory\n";
         cleanup();
@@ -85,7 +85,7 @@ bool Inversion::process(unsigned char* input, unsigned char* pboOutput, int widt
         return false;
     }
 
-    size_t size = static_cast<size_t>(width) * height * 3;
+    size_t size = width * height * 3;
 
     // Step 1: Copy camera frame from host to CUDA device
     if (cudaMemcpy(d_input, input, size, cudaMemcpyHostToDevice) != cudaSuccess)
