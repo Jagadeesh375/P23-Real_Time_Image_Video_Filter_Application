@@ -108,7 +108,7 @@ bool BoxBlur::process(unsigned char* input, unsigned char* pboOutput, int width,
         return false;
     }
 
-    size_t size = static_cast<size_t>(width) * height * 3;
+    size_t size = width * height * 3;
 
     if (cudaMemcpy(d_input, input, size, cudaMemcpyHostToDevice) != cudaSuccess)
     {
