@@ -1,47 +1,92 @@
 #include <iostream>
 #include <cstddef>
 #include "box_blur.h"
-
-__global__ void boxBlurKernel(unsigned char* input, unsigned char* output, int width, int height)
+__global__ void boxBlurKernel(unsigned char *input, unsigned char *output, int width,int height)
 {
+    int filter_size = 7;
+    int halo_pixel = (filter_size - 1) / 2;
+
+    int tile_size = blockDim.x + 2 * halo_pixel;
+
+    // Shared memory for 22 x 22 pixels, 3 channels (BGR)
+    __shared__ unsigned char tile[22][22][3];
+
+    // Thread coordinates inside the block
+    int tx = threadIdx.x;
+    int ty = threadIdx.y;
+
+    // Step 1: Load pixels from global memory into shared memory
+    for(int y = ty; y < tile_size; y += blockDim.y)
+    {
+        for(int x = tx; x < tile_size; x += blockDim.x)
+        {
+            // Original image coordinates
+            int globalx = blockIdx.x * blockDim.x + x - halo_pixel;
+            int globaly = blockIdx.y * blockDim.y + y - halo_pixel;
+
+            if(globalx >= 0 && globalx < width && globaly >= 0 && globaly < height)
+            {
+                int index = (globaly * width + globalx) * 3;
+
+                tile[y][x][0] = input[index];
+                tile[y][x][1] = input[index + 1];
+                tile[y][x][2] = input[index + 2];
+            }
+            else
+            {
+                // Zero padding at image boundaries
+                tile[y][x][0] = 0;
+                tile[y][x][1] = 0;
+                tile[y][x][2] = 0;
+            }
+        }
+    }
+
+    // Step 2: Wait until all threads finish loading
+    __syncthreads();
+
+    // Step 3: Calculate output image coordinates
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y;
 
-    if (x < width && y < height)
+    if(x < width && y < height)
     {
-        int sumB = 0;
-        int sumG = 0;
-        int sumR = 0;
-        int count = 0;
+        // Corresponding center position in shared memory
+        int sx = tx + halo_pixel;
+        int sy = ty + halo_pixel;
 
-        for (int dy = -3; dy <= 3; dy++)
+        int fx, fy;
+
+        int blue_sum = 0;
+        int green_sum = 0;
+        int red_sum = 0;
+
+        // Step 4: Apply 7x7 box blur
+        for(fy = 0; fy < filter_size; fy++)
         {
-            for (int dx = -3; dx <= 3; dx++)
+            for(fx = 0; fx < filter_size; fx++)
             {
-                int sx = x + dx;
-                int sy = y + dy;
+                blue_sum += tile[sy + fy - halo_pixel][sx + fx - halo_pixel][0];
 
-                if (sx >= 0 && sx < width && sy >= 0 && sy < height)
-                {
-                    size_t index = (static_cast<size_t>(sy) * width + sx) * 3;
+                green_sum += tile[sy + fy - halo_pixel][sx + fx - halo_pixel][1];
 
-                    sumB += input[index];
-                    sumG += input[index + 1];
-                    sumR += input[index + 2];
-
-                    count++;
-                }
+                red_sum += tile[sy + fy - halo_pixel][sx + fx - halo_pixel][2];
             }
         }
 
-        size_t outputIndex = (y * width + x) * 3;
+        // Step 5: Calculate average intensity
+        int blue_avg = blue_sum / (filter_size * filter_size);
+        int green_avg = green_sum / (filter_size * filter_size);
+        int red_avg = red_sum / (filter_size * filter_size);
 
-        output[outputIndex]     = sumB / count;
-        output[outputIndex + 1] = sumG / count;
-        output[outputIndex + 2] = sumR / count;
+        // Step 6: Write blurred pixel into output image
+        int index = (y * width + x) * 3;
+
+        output[index] = blue_avg;
+        output[index + 1] = green_avg;
+        output[index + 2] = red_avg;
     }
 }
-
 BoxBlur::BoxBlur()
 {
     d_input = nullptr;
