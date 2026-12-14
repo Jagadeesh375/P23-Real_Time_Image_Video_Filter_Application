@@ -1,25 +1,43 @@
 #include <iostream>
 #include <cstddef>
-using namespace std;
+
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+
 #include "opengl_render.h"
 
-static GLuint compileShader(GLenum type,const char* source){
- 
-	GLuint shader=glCreateShader(type);
-	glShaderSource(shader,1,&source,nullptr);
-	glCompileShader(shader);
-	GLint success=GL_FALSE;
-	glGetShaderiv(shader,GL_COMPILE_STATUS,&success);
-	if(!success){
-		char infoLog[512];
-		glGetShaderInfoLog(shader,sizeof(infoLog),nullptr,infoLog);
-		cerr << "shader compilationn failed:" << infoLog << endl;
-		glDeleteShader(shader);
-		return 0;
-	}
-	return shader;
+using namespace std;
 
+
+// Shader compilation function
+static GLuint compileShader(GLenum type, const char* source)
+{
+    GLuint shader = glCreateShader(type);
+
+    glShaderSource(shader, 1, &source, nullptr);
+    glCompileShader(shader);
+
+    GLint success = GL_FALSE;
+
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
+
+    if (!success)
+    {
+        char infoLog[512];
+
+        glGetShaderInfoLog(shader, sizeof(infoLog), nullptr, infoLog);
+
+        cerr << "Shader compilation failed: " << infoLog << endl;
+
+        glDeleteShader(shader);
+
+        return 0;
+    }
+
+    return shader;
 }
+
 
 // Constructor
 OpenGLRenderer::OpenGLRenderer()
@@ -30,13 +48,17 @@ OpenGLRenderer::OpenGLRenderer()
     VBO = 0;
     texture = 0;
     PBO = 0;
-    shaderProgram=0;
+    shaderProgram = 0;
 
     cudaPBO = nullptr;
 
     imgWidth = 0;
     imgHeight = 0;
     channels = 0;
+    selectedFilter=0;
+    blurRadius=3;
+    increaseRadiusKeyPressed=false;
+    decreaseRadiusKeyPressed=false;
 }
 
 
@@ -52,27 +74,18 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
 {
     if (width <= 0 || height <= 0)
     {
-        std::cerr << "Invalid image dimensions\n";
+        cerr << "Invalid image dimensions\n";
         return false;
     }
 
     imgWidth = width;
     imgHeight = height;
-
-    // Select number of channels based on filter
-    if (selectedFilter == 2)
-    {
-        channels = 1;  // Grayscale
-    }
-    else
-    {
-        channels = 3;  // Inversion and Box Blur
-    }
-
+	channels=3;
+	this->selectedFilter=selectedFilter;
     // Initialize GLFW
     if (!glfwInit())
     {
-        std::cerr << "Failed to initialize GLFW\n";
+        cerr << "Failed to initialize GLFW\n";
         return false;
     }
 
@@ -83,8 +96,8 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
 
     // Create window
     window = glfwCreateWindow(
-        imgWidth,
-        imgHeight,
+        800,
+        600,
         "Real-Time Image and Video Filter",
         nullptr,
         nullptr
@@ -92,7 +105,7 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
 
     if (window == nullptr)
     {
-        std::cerr << "Failed to create GLFW window\n";
+        cerr << "Failed to create GLFW window\n";
         glfwTerminate();
         return false;
     }
@@ -101,108 +114,160 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
     glfwMakeContextCurrent(window);
 
     // Initialize GLEW
-
     if (glewInit() != GLEW_OK)
     {
-        std::cerr << "Failed to initialize GLEW\n";
+        cerr << "Failed to initialize GLEW\n";
         cleanup();
         return false;
     }
 
-    // Clear any startup OpenGL error from GLEW
-
     // Set viewport
     glViewport(0, 0, imgWidth, imgHeight);
 
-    // VERTEX SHADER
-	
-    const char* vertex_shader=R"(
-	#version 330 core
-	layout (location=0) in vec2 Position;
-	layout (location=1) in vec2 texCoord;
-	out vec2 TexCoord;
-	void main(){
-	gl_Position=vec4(Position,0.0,1.0);
-	TexCoord=texCoord;
-	}
-	)";
 
+    // -------------------------------
+    // Vertex Shader
+    // -------------------------------
+
+    const char* vertex_shader = R"(
+        #version 330 core
+
+        layout (location=0) in vec3 Position;
+        layout (location=1) in vec2 texCoord;
+
+        out vec2 TexCoord;
+
+        uniform mat4 MVP;
+
+        void main()
+        {
+            gl_Position = MVP * vec4(Position, 1.0);
+            TexCoord = texCoord;
+        }
+    )";
+
+
+    // -------------------------------
     // Fragment Shader
-     
-	const char * fragment_shader= R"(
-	#version 330 core
-	in vec2 TexCoord;	
-	out vec4 FragColor;
-	uniform sampler2D screenTexture;
-	uniform int isGrayscale;
-	void main()	
-	{
-    	vec4 color = texture(screenTexture, TexCoord);
-    	if (isGrayscale == 1)
-    	{
-        // Replicate single-channel intensity into RGB
-        FragColor = vec4(color.r, color.r, color.r, 1.0);
-    	}
-    	else
-    	{
-        // Inversion and box blur
-        FragColor = vec4(color.rgb, 1.0);
-    	}
-	}
-	)";
+    // -------------------------------
 
-    GLuint vertexShader = compileShader(GL_VERTEX_SHADER,vertex_shader);
-    if( vertexShader == 0){
-	    cleanup();
-	    return false;
+    const char* fragment_shader = R"(
+        #version 330 core
+
+        in vec2 TexCoord;
+
+        out vec4 FragColor;
+
+        uniform sampler2D screenTexture;
+
+        void main()
+        {
+             FragColor = texture(screenTexture, TexCoord);
+
+        }
+    )";
+
+
+    // Compile vertex shader
+    GLuint vertexShader = compileShader(
+        GL_VERTEX_SHADER,
+        vertex_shader
+    );
+
+    if (vertexShader == 0)
+    {
+        cleanup();
+        return false;
     }
 
-    GLuint fragmentShader = compileShader(GL_FRAGMENT_SHADER,fragment_shader);
-    if( fragmentShader == 0){
-	    glDeleteShader(vertexShader);
-	    cleanup();
-	    return false;
+
+    // Compile fragment shader
+    GLuint fragmentShader = compileShader(
+        GL_FRAGMENT_SHADER,
+        fragment_shader
+    );
+
+    if (fragmentShader == 0)
+    {
+        glDeleteShader(vertexShader);
+        cleanup();
+        return false;
     }
 
-    //Create Shader Program
+
+    // -------------------------------
+    // Create Shader Program
+    // -------------------------------
+
     shaderProgram = glCreateProgram();
-    glAttachShader(shaderProgram,vertexShader);
-    glAttachShader(shaderProgram,fragmentShader);
+
+    glAttachShader(shaderProgram, vertexShader);
+    glAttachShader(shaderProgram, fragmentShader);
+
     glLinkProgram(shaderProgram);
+
     GLint success = GL_FALSE;
-    glGetProgramiv(shaderProgram,GL_LINK_STATUS,&success);;
-	
-    if(!success){
-	char infoLog[512];
-	glGetProgramInfoLog(shaderProgram,sizeof(infoLog),nullptr,infoLog);
-	cerr << "shader linking failed " << infoLog << endl;
-	glDeleteShader(vertexShader);
-	cleanup();
-	return false;
+
+    glGetProgramiv(
+        shaderProgram,
+        GL_LINK_STATUS,
+        &success
+    );
+
+    if (!success)
+    {
+        char infoLog[512];
+
+        glGetProgramInfoLog(
+            shaderProgram,
+            sizeof(infoLog),
+            nullptr,
+            infoLog
+        );
+
+        cerr << "Shader linking failed: " << infoLog << endl;
+
+        glDeleteShader(vertexShader);
+        glDeleteShader(fragmentShader);
+
+        cleanup();
+
+        return false;
     }
+
     glDeleteShader(vertexShader);
     glDeleteShader(fragmentShader);
 
-    glUseProgram(shaderProgram);
-    GLuint texLocation=glGetUniformLocation(shaderProgram,"screenTexture");
-    glUniform1i(texLocation,0);
-    GLuint grayLocation = glGetUniformLocation(shaderProgram, "isGrayscale");
-    glUniform1i(grayLocation, selectedFilter == 2 ? 1 : 0);
 
-    // --------------------------------
-    // Fullscreen Quad
-    // --------------------------------
+    // Activate shader program
+    glUseProgram(shaderProgram);
+
+    GLuint texLocation = glGetUniformLocation(
+        shaderProgram,
+        "screenTexture"
+    );
+
+    glUniform1i(texLocation, 0);
+
+
+
+    // -------------------------------
+    // Create Quad Vertices
+    // -------------------------------
 
     float vertices[] =
     {
-        // Position       // Texture coordinates
+        // Position              // Texture coordinates
 
-        -1.0f, -1.0f,      0.0f, 1.0f,
-         1.0f, -1.0f,      1.0f, 1.0f,
-        -1.0f,  1.0f,      0.0f, 0.0f,
-         1.0f,  1.0f,      1.0f, 0.0f
+        -0.7f, -0.7f, 1.0f,     0.0f, 1.0f,
 
+         0.7f, -0.7f, 1.0f,     1.0f, 1.0f,
+
+        -0.7f,  0.7f, 1.0f,     0.0f, 0.0f,
+
+         0.7f,  0.7f, 1.0f,     1.0f, 0.0f
     };
+
 
     // Generate VAO and VBO
     glGenVertexArrays(1, &VAO);
@@ -219,17 +284,19 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
         GL_STATIC_DRAW
     );
 
+
     // Position attribute
     glVertexAttribPointer(
         0,
-        2,
+        3,
         GL_FLOAT,
         GL_FALSE,
-        4 * sizeof(float),
+        5 * sizeof(float),
         (void*)0
     );
 
     glEnableVertexAttribArray(0);
+
 
     // Texture coordinate attribute
     glVertexAttribPointer(
@@ -237,8 +304,8 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
         2,
         GL_FLOAT,
         GL_FALSE,
-        4 * sizeof(float),
-        (void*)(2 * sizeof(float))
+        5 * sizeof(float),
+        (void*)(3 * sizeof(float))
     );
 
     glEnableVertexAttribArray(1);
@@ -247,9 +314,9 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
     glBindVertexArray(0);
 
 
-    // --------------------------------
+    // -------------------------------
     // Create OpenGL Texture
-    // --------------------------------
+    // -------------------------------
 
     glGenTextures(1, &texture);
 
@@ -267,52 +334,34 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
         GL_LINEAR
     );
 
-    // Allocate texture memory based on selected filter
-    if (channels == 1)
-    {
-        // Grayscale: Single-channel texture
-        glTexImage2D(
-            GL_TEXTURE_2D,
-            0,
-            GL_R8,
-            imgWidth,
-            imgHeight,
-            0,
-            GL_RED,
-            GL_UNSIGNED_BYTE,
-            nullptr
-        );
-    }
-    else
-    {
-        // Inversion and Box Blur: Three-channel texture
-        glTexImage2D(
-            GL_TEXTURE_2D,
-            0,
-            GL_RGB8,
-            imgWidth,
-            imgHeight,
-            0,
-            GL_BGR,
-            GL_UNSIGNED_BYTE,
-            nullptr
-        );
-    }
+
+//glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+
+glTexImage2D(
+    GL_TEXTURE_2D,
+    0,
+    GL_RGB8,
+    imgWidth,
+    imgHeight,
+    0,
+    GL_BGR,
+    GL_UNSIGNED_BYTE,
+    nullptr
+);
 
     glBindTexture(GL_TEXTURE_2D, 0);
 
 
-    // --------------------------------
-    // Create Pixel Buffer Object (PBO)
-    // --------------------------------
+    // -------------------------------
+    // Create Pixel Buffer Object
+    // -------------------------------
 
     glGenBuffers(1, &PBO);
 
     glBindBuffer(GL_PIXEL_UNPACK_BUFFER, PBO);
 
-    // Calculate PBO memory size based on channel count
-    size_t pboSize =
-        imgWidth * imgHeight * channels;
+    size_t pboSize = imgWidth * imgHeight * channels;
 
     glBufferData(
         GL_PIXEL_UNPACK_BUFFER,
@@ -324,7 +373,9 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
     glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 
 
+    // -------------------------------
     // Register PBO with CUDA
+    // -------------------------------
 
     cudaError_t cudaStatus = cudaGraphicsGLRegisterBuffer(
         &cudaPBO,
@@ -334,25 +385,30 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
 
     if (cudaStatus != cudaSuccess)
     {
-        std::cerr << "CUDA PBO registration failed: "
-                  << cudaGetErrorString(cudaStatus)
-                  << std::endl;
+        cerr << "CUDA PBO registration failed: "
+             << cudaGetErrorString(cudaStatus)
+             << endl;
 
         cleanup();
+
         return false;
     }
 
-    std::cout << "OpenGL initialized successfully\n";
-    std::cout << "Texture created successfully\n";
-    std::cout << "PBO created successfully\n";
-    std::cout << "CUDA-OpenGL PBO registered successfully\n";
-    std::cout << "Number of channels: " << channels << std::endl;
+
+    cout << "OpenGL initialized successfully\n";
+    cout << "Texture created successfully\n";
+    cout << "PBO created successfully\n";
+    cout << "CUDA-OpenGL PBO registered successfully\n";
+    cout << "Number of channels: " << channels << endl;
 
     return true;
 }
 
 
+// -------------------------------
 // Map PBO for CUDA access
+// -------------------------------
+
 bool OpenGLRenderer::mapPBO()
 {
     cudaError_t status = cudaGraphicsMapResources(
@@ -363,9 +419,9 @@ bool OpenGLRenderer::mapPBO()
 
     if (status != cudaSuccess)
     {
-        std::cerr << "PBO mapping failed: "
-                  << cudaGetErrorString(status)
-                  << std::endl;
+        cerr << "PBO mapping failed: "
+             << cudaGetErrorString(status)
+             << endl;
 
         return false;
     }
@@ -374,14 +430,17 @@ bool OpenGLRenderer::mapPBO()
 }
 
 
+// -------------------------------
 // Get mapped CUDA device pointer
+// -------------------------------
+
 bool OpenGLRenderer::getMappedPointer(
     unsigned char** ptr,
     size_t* size)
 {
     if (ptr == nullptr || size == nullptr)
     {
-        std::cerr << "Invalid pointer arguments\n";
+        cerr << "Invalid pointer arguments\n";
         return false;
     }
 
@@ -395,20 +454,23 @@ bool OpenGLRenderer::getMappedPointer(
 
     if (status != cudaSuccess)
     {
-        std::cerr << "Getting mapped pointer failed: "
-                  << cudaGetErrorString(status)
-                  << std::endl;
+        cerr << "Getting mapped pointer failed: "
+             << cudaGetErrorString(status)
+             << endl;
 
         return false;
     }
 
-    *ptr = static_cast<unsigned char*>(devicePointer);
+    *ptr = (unsigned char*)devicePointer;
 
     return true;
 }
 
 
+// -------------------------------
 // Unmap PBO after CUDA processing
+// -------------------------------
+
 bool OpenGLRenderer::unmapPBO()
 {
     cudaError_t status = cudaGraphicsUnmapResources(
@@ -419,9 +481,9 @@ bool OpenGLRenderer::unmapPBO()
 
     if (status != cudaSuccess)
     {
-        std::cerr << "PBO unmapping failed: "
-                  << cudaGetErrorString(status)
-                  << std::endl;
+        cerr << "PBO unmapping failed: "
+             << cudaGetErrorString(status)
+             << endl;
 
         return false;
     }
@@ -430,32 +492,21 @@ bool OpenGLRenderer::unmapPBO()
 }
 
 
+// -------------------------------
 // Update OpenGL texture using PBO
+// -------------------------------
+
+int OpenGLRenderer::getBlurRadius()
+{
+    return blurRadius;
+}
+
 bool OpenGLRenderer::updateTexture()
 {
     glBindBuffer(GL_PIXEL_UNPACK_BUFFER, PBO);
 
     glBindTexture(GL_TEXTURE_2D, texture);
 
-
-    if (channels == 1)
-    {
-        // Grayscale: One byte per pixel
-        glTexSubImage2D(
-            GL_TEXTURE_2D,
-            0,
-            0,
-            0,
-            imgWidth,
-            imgHeight,
-            GL_RED,
-            GL_UNSIGNED_BYTE,
-            nullptr
-        );
-    }
-    else
-    {
-        // Color: Three bytes per pixel
         glTexSubImage2D(
             GL_TEXTURE_2D,
             0,
@@ -467,8 +518,6 @@ bool OpenGLRenderer::updateTexture()
             GL_UNSIGNED_BYTE,
             nullptr
         );
-    }
-
     glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 
     glBindTexture(GL_TEXTURE_2D, 0);
@@ -477,7 +526,136 @@ bool OpenGLRenderer::updateTexture()
 }
 
 
+// -------------------------------
+// Handle keyboard input
+// -------------------------------
+
+void OpenGLRenderer::processInput()
+{
+    // Close window
+    if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
+    {
+        glfwSetWindowShouldClose(window, true);
+    }
+
+    // Select Grayscale
+    if (glfwGetKey(window, GLFW_KEY_G) == GLFW_PRESS)
+    {
+	    selectedFilter = 2;
+    }
+
+    // Select Inversion
+    if (glfwGetKey(window, GLFW_KEY_I) == GLFW_PRESS)
+    {
+	    selectedFilter = 0;
+    }
+
+    // Select Box Blur
+    if (glfwGetKey(window, GLFW_KEY_B) == GLFW_PRESS)
+    {
+	    selectedFilter = 1;
+    }
+    bool increaseKeyDown =
+        glfwGetKey(window, GLFW_KEY_EQUAL) == GLFW_PRESS;
+       
+
+    bool decreaseKeyDown =
+        glfwGetKey(window, GLFW_KEY_MINUS) == GLFW_PRESS; 
+
+    if (selectedFilter == 1)
+    {
+        if (increaseKeyDown && !increaseRadiusKeyPressed)
+        {
+            if (blurRadius < 7)
+            {
+                blurRadius++;
+                cout << "Box Blur radius: " << blurRadius
+                     << " (kernel: " << (2 * blurRadius + 1)
+                     << "x" << (2 * blurRadius + 1) << ")" << endl;
+            }
+        }
+
+        if (decreaseKeyDown && !decreaseRadiusKeyPressed)
+        {
+            if (blurRadius > 1)
+            {
+                blurRadius--;
+                cout << "Box Blur radius: " << blurRadius
+                     << " (kernel: " << (2 * blurRadius + 1)
+                     << "x" << (2 * blurRadius + 1) << ")" << endl;
+            }
+        }
+    }
+
+    increaseRadiusKeyPressed = increaseKeyDown;
+    decreaseRadiusKeyPressed = decreaseKeyDown;
+
+    // Move the quad using arrow keys
+    if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
+        posX -= 0.01f;
+
+    if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
+        posX += 0.01f;
+
+    if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
+        posY += 0.01f;
+
+    if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
+        posY -= 0.01f;
+    // Rotate around X-axis
+    if (glfwGetKey(window, GLFW_KEY_1) == GLFW_PRESS)
+        rotationX += 1.0f;
+
+    if (glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS)
+         rotationX -= 1.0f;
+
+
+	// Rotate around Y-axis
+    if (glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS)
+        rotationY += 1.0f;
+
+    if (glfwGetKey(window, GLFW_KEY_4) == GLFW_PRESS)
+    	rotationY -= 1.0f;
+
+
+    // Rotate around Z-axis
+    if (glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS)
+        rotationZ += 1.0f;
+
+    if (glfwGetKey(window, GLFW_KEY_T) == GLFW_PRESS)
+        rotationZ -= 1.0f;
+
+
+    // Increase quad size
+    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+    {
+        scaleX += 0.01f;
+        scaleY += 0.01f;
+    }
+
+
+    // Decrease quad size
+    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+    {
+        if (scaleX > 0.11f)
+            scaleX -= 0.01f;
+
+        if (scaleY > 0.11f)
+            scaleY -= 0.01f;
+    }
+    // Move along Z-axis
+if (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS)
+    posZ -= 0.01f;
+
+if (glfwGetKey(window, GLFW_KEY_E) == GLFW_PRESS)
+    posZ += 0.01f;
+}
+
+
+// -------------------------------
 // Check whether window should close
+// -------------------------------
+
 bool OpenGLRenderer::windowShouldClose()
 {
     if (window == nullptr)
@@ -487,88 +665,216 @@ bool OpenGLRenderer::windowShouldClose()
 
     return glfwWindowShouldClose(window);
 }
+
+
+// -------------------------------
+// Render the quad
+// -------------------------------
+
 void OpenGLRenderer::render()
 {
-    // Clear window
+
+    // Clear previous frame
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 
     glClear(GL_COLOR_BUFFER_BIT);
 
+
     // Activate shader program
     glUseProgram(shaderProgram);
 
-    // Activate texture unit 0
+
+    // -------------------------------
+    // Model Matrix
+    // -------------------------------
+
+    glm::mat4 model(1.0f);
+
+    model = glm::translate(
+        model,
+        glm::vec3(posX, posY, posZ)
+    );
+    // X-axis rotation
+    model = glm::rotate(
+		    model,
+		    glm::radians(rotationX),
+		    glm::vec3(1.0f, 0.0f, 0.0f)
+		    );
+
+    // Y-axis rotation
+    model = glm::rotate(
+		    model,
+		    glm::radians(rotationY),
+		    glm::vec3(0.0f, 1.0f, 0.0f)
+		    );
+    // Z-axis rotation
+    model = glm::rotate(
+        model,
+        glm::radians(rotationZ),
+        glm::vec3(0.0f, 0.0f, 1.0f)
+    );
+
+    model = glm::scale(
+        model,
+        glm::vec3(scaleX, scaleY, 1.0f)
+    );
+
+
+    // -------------------------------
+    // View Matrix
+    // -------------------------------
+
+    glm::mat4 view = glm::lookAt(
+        glm::vec3(0.0f, 0.0f, 3.0f),
+        glm::vec3(0.0f, 0.0f, 0.0f),
+        glm::vec3(0.0f, 1.0f, 0.0f)
+    );
+
+
+    // -------------------------------
+    // Projection Matrix
+    // -------------------------------
+
+    float aspectRatio = (float)imgWidth / (float)imgHeight;
+
+    glm::mat4 projection = glm::perspective(
+        glm::radians(45.0f),
+        aspectRatio,
+        0.1f,
+        100.0f
+    );
+
+
+    // -------------------------------
+    // Calculate MVP Matrix
+    // -------------------------------
+
+    glm::mat4 MVP = projection * view * model;
+
+
+    // Upload MVP matrix to vertex shader
+    GLint mvpLocation = glGetUniformLocation(
+        shaderProgram,
+        "MVP"
+    );
+
+    glUniformMatrix4fv(
+        mvpLocation,
+        1,
+        GL_FALSE,
+        glm::value_ptr(MVP)
+    );
+
+
+    // -------------------------------
+    // Bind Texture and VAO
+    // -------------------------------
+
     glActiveTexture(GL_TEXTURE0);
 
-    // Bind texture
     glBindTexture(GL_TEXTURE_2D, texture);
 
-    // Bind VAO
     glBindVertexArray(VAO);
 
-    // Draw fullscreen quad
+
+    // Draw quad
     glDrawArrays(
         GL_TRIANGLE_STRIP,
         0,
         4
     );
 
+
     // Unbind resources
     glBindVertexArray(0);
 
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    // Display rendered frame
-    glfwSwapBuffers(window);
 
+    // Present rendered frame
+    glfwSwapBuffers(window);
+}
+
+int OpenGLRenderer::getSelectedFilter()
+{
+    return selectedFilter;
+}
+
+void OpenGLRenderer::pollInput()
+{
+    glfwPollEvents();
+    processInput();
 }
 
 
-
+// -------------------------------
 // Cleanup OpenGL and CUDA resources
+// -------------------------------
+
 void OpenGLRenderer::cleanup()
 {
     // Unregister CUDA resource
     if (cudaPBO != nullptr)
     {
         cudaGraphicsUnregisterResource(cudaPBO);
+
         cudaPBO = nullptr;
     }
+
 
     if (window != nullptr)
     {
         glfwMakeContextCurrent(window);
 
+
         // Delete PBO
         if (PBO != 0)
         {
             glDeleteBuffers(1, &PBO);
+
             PBO = 0;
         }
+
 
         // Delete texture
         if (texture != 0)
         {
             glDeleteTextures(1, &texture);
+
             texture = 0;
         }
+
 
         // Delete VBO
         if (VBO != 0)
         {
             glDeleteBuffers(1, &VBO);
+
             VBO = 0;
         }
+
 
         // Delete VAO
         if (VAO != 0)
         {
             glDeleteVertexArrays(1, &VAO);
+
             VAO = 0;
         }
 
+
+        // Delete shader program
+        if (shaderProgram != 0)
+        {
+            glDeleteProgram(shaderProgram);
+
+            shaderProgram = 0;
+        }
+
+
         // Destroy GLFW window
         glfwDestroyWindow(window);
+
         window = nullptr;
 
         glfwTerminate();

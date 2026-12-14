@@ -6,25 +6,29 @@
 class BoxBlur
 {
 private:
-    unsigned char* d_input;
-
     int imgWidth;
     int imgHeight;
 
     cudaEvent_t startEvent;
     cudaEvent_t stopEvent;
 
+    float kernelTimeMs;
+
 public:
     BoxBlur();
-
     ~BoxBlur();
-
-    BoxBlur(const BoxBlur&) = delete;
-    BoxBlur& operator=(const BoxBlur&) = delete;
 
     bool initialize(int width, int height);
 
-    bool process(unsigned char* input, unsigned char* pboOutput, int width, int height);
+    bool process(
+        unsigned char* d_input,
+        unsigned char* pboOutput,
+        int width,
+        int height,
+        int radius
+    );
+
+    float getKernelTime();
 
     void cleanup();
 };

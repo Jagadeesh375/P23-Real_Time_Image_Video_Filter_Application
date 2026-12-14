@@ -1,7 +1,8 @@
 #ifndef APPLICATION_H
 #define APPLICATION_H
 
-#include <opencv2/opencv.hpp>
+#include <cstddef>
+#include <chrono>
 
 #include "camera.h"
 #include "invert.h"
@@ -13,42 +14,78 @@ class Application
 {
 private:
 
-    // Camera module
+    // Application modules
     Camera camera;
 
-    // CUDA filter modules
     Inversion inversion;
     Grayscale grayscale;
     BoxBlur boxBlur;
 
-    // OpenGL renderer
     OpenGLRenderer renderer;
 
-    // Captured camera frame
+    // Input frame
     cv::Mat frame;
 
-    // Image dimensions
     int imgWidth;
     int imgHeight;
 
+    // Filter selection
     int selectedFilter;
+    int previousFilter;
+    int lastExecutedFilter;
 
-    // Application initialization status
+    // Initialization status
     bool initialized;
+    bool inversionInitialized;
+    bool grayscaleInitialized;
+    bool blurInitialized;
+
+    // Pinned mapped input memory
+    unsigned char* h_input;
+    unsigned char* d_input;
+
+    size_t inputBytes;
+
+    // Performance counters
+    unsigned long long capturedFrames;
+    unsigned long long processedFrames;
+    unsigned long long renderedFrames;
+
+    // Execution times in milliseconds
+    double captureTimeMs;
+    double kernelTimeMs;
+    double pboMapTimeMs;
+    double pboUnmapTimeMs;
+    double textureUpdateTimeMs;
+    double renderTimeMs;
+
+    // FPS values
+    double cameraFPS;
+    double processingFPS;
+    double renderingFPS;
+    double applicationFPS;
+
+    // Performance monitoring
+    std::chrono::steady_clock::time_point monitorStart;
+    std::chrono::steady_clock::time_point lastMonitorUpdate;
+
+    unsigned long long previousCapturedFrames;
+    unsigned long long previousProcessedFrames;
+    unsigned long long previousRenderedFrames;
+
+    // Private functions
+    void executeFilter(unsigned char* pboOutput);
+    void displayPerformance();
 
 public:
 
     Application();
-
     ~Application();
 
-    // Initialize camera, OpenGL renderer and selected CUDA filter
     bool initialize(const char* filterName);
 
-    // Capture, process and display camera frames
     void run();
 
-    // Release all allocated resources
     void cleanup();
 };
 

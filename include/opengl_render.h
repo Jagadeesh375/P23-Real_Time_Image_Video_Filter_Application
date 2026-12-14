@@ -21,9 +21,10 @@ private:
     GLuint VBO;
     GLuint texture;
 
-    // Pixel Buffer Object
+    // Pixel Buffer Object and shader program
     GLuint PBO;
     GLint shaderProgram;
+
     // CUDA graphics resource
     cudaGraphicsResource* cudaPBO;
 
@@ -31,15 +32,34 @@ private:
     int imgWidth;
     int imgHeight;
     int channels;
+    int selectedFilter;
+    	
+    int blurRadius;
+bool increaseRadiusKeyPressed;
+bool decreaseRadiusKeyPressed;
+    // Quad transformation values
+    float posX = 0.0f;
+    float posY = 0.0f;
+    float posZ = 0.0f;
+    float rotationX = 0.0f;
+    float rotationY = 0.0f;
+    float rotationZ = 0.0f;
+    float scaleX = 1.0f;
+    float scaleY = 1.0f;
+
 
 public:
 
     OpenGLRenderer();
     ~OpenGLRenderer();
 
+     int getBlurRadius();
+
     // Initialization
     bool initialize(int width, int height, int selectedFilter);
-
+    int getSelectedFilter(void); 
+    void processInput(void);
+    void pollInput(void);
     // CUDA-PBO interoperability
     bool mapPBO();
     bool getMappedPointer(unsigned char** ptr, size_t* size);

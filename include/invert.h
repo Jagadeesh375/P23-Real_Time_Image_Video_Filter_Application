@@ -6,7 +6,6 @@
 class Inversion
 {
 private:
-    unsigned char* d_input;
 
     int imgWidth;
     int imgHeight;
@@ -14,15 +13,24 @@ private:
     cudaEvent_t startEvent;
     cudaEvent_t stopEvent;
 
+    float kernelTimeMs;
+
 public:
+
     Inversion();
 
     ~Inversion();
 
-
     bool initialize(int width, int height);
 
-    bool process(unsigned char* input, unsigned char* pboOutput, int width, int height);
+    bool process(
+        unsigned char* d_input,
+        unsigned char* pboOutput,
+        int width,
+        int height
+    );
+
+    float getKernelTime();
 
     void cleanup();
 };
