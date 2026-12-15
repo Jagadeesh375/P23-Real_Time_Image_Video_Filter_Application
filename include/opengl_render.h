@@ -37,7 +37,10 @@ GLuint timeQuery[2];
 bool queryPending[2];
 int current;
 double gpuDrawMs;
-    	
+// Performance HUD resources
+GLuint hudTexture;
+GLuint hudVAO;
+GLuint hudVBO;    	
     int blurRadius;
 bool increaseRadiusKeyPressed;
 bool decreaseRadiusKeyPressed;
@@ -71,6 +74,13 @@ public:
 
     // Update texture using PBO
     bool updateTexture();
+    // Update performance HUD
+void updatePerformanceHUD(
+    double fps,
+    double kernelTimeMs,
+    double gpuRenderTimeMs
+);
+
 double getGpuDrawMs() ;
 
     void render();

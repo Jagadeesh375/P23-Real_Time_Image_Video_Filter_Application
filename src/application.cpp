@@ -181,6 +181,22 @@ bool Application::initialize(const char* filterName)
     );
 
 
+cout << "\n========== MEMORY INFORMATION ==========\n";
+
+cout << "Host Pointer: "
+     << static_cast<void*>(h_input) << endl;
+
+cout << "Device Pointer: "
+     << static_cast<void*>(d_input) << endl;
+
+cout << "OpenCV Frame Pointer: "
+     << static_cast<void*>(frame.data) << endl;
+
+cout << "Allocated Memory: "
+     << inputBytes << " bytes" << endl;
+
+cout << "========================================\n";
+
     // --------------------------------
     // Step 6: Initialize CUDA filters
     // --------------------------------
@@ -347,7 +363,7 @@ void Application::displayPerformance()
 
 
     // Clear terminal and update monitor
-    cout << "\033[2J\033[H";
+//    cout << "\033[2J\033[H";
 
     cout << "============================================\n";
     cout << "       REAL-TIME IMAGE FILTER MONITOR\n";
@@ -410,8 +426,11 @@ void Application::displayPerformance()
 
     cout << "Rendered Frames : "
          << renderedFrames << endl;
+   renderer.updatePerformanceHUD(
+        renderingFPS,
+        kernelTimeMs,
+        renderer.getGpuDrawMs());
 
-    cout << "\n============================================\n";
 }
 
 

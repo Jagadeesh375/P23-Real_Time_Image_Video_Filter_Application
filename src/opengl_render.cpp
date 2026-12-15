@@ -1,6 +1,8 @@
 #include <iostream>
 #include <cstddef>
-
+#include<opencv2/opencv.hpp>
+#include<iomanip>
+#include<sstream>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -65,6 +67,9 @@ queryPending[1] = false;
 current = 0;
 
 gpuDrawMs = 0.0;
+hudTexture = 0;
+hudVAO = 0;
+hudVBO = 0;
     blurRadius=3;
     increaseRadiusKeyPressed=false;
     decreaseRadiusKeyPressed=false;
@@ -76,7 +81,7 @@ OpenGLRenderer::~OpenGLRenderer()
 {
     cleanup();
 }
-double OpenGLRenderer::getGpuRenderTimeMs()
+double OpenGLRenderer::getGpuDrawMs()
 {
     return gpuDrawMs;
 }
@@ -100,8 +105,6 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
         cerr << "Failed to initialize GLFW\n";
         return false;
     }
-	// Create two GPU timer query objects
-glGenQueries(2, renderQueries);
 
     // Request OpenGL 3.3 Core Profile
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -110,8 +113,8 @@ glGenQueries(2, renderQueries);
 
     // Create window
     window = glfwCreateWindow(
-        800,
-        600,
+        640,
+        480,
         "Real-Time Image and Video Filter",
         nullptr,
         nullptr
@@ -134,6 +137,72 @@ glGenQueries(2, renderQueries);
         cleanup();
         return false;
     }
+	// Create two GPU timer query objects
+glGenQueries(2, timeQuery);
+    // Create HUD texture
+glGenTextures(1, &hudTexture);
+
+glBindTexture(GL_TEXTURE_2D, hudTexture);
+
+glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+float hudVertices[] =
+{
+    // Position                  // Texture coordinates
+
+    -0.97f,  0.48f, 0.0f,        0.0f, 1.0f,
+    -0.02f,  0.48f, 0.0f,        1.0f, 1.0f,
+    -0.97f,  0.96f, 0.0f,        0.0f, 0.0f,
+    -0.02f,  0.96f, 0.0f,        1.0f, 0.0f
+};
+
+glGenVertexArrays(1, &hudVAO);
+glGenBuffers(1, &hudVBO);
+
+glBindVertexArray(hudVAO);
+
+glBindBuffer(GL_ARRAY_BUFFER, hudVBO);
+
+glBufferData(
+    GL_ARRAY_BUFFER,
+    sizeof(hudVertices),
+    hudVertices,
+    GL_STATIC_DRAW
+);
+
+// Position attribute
+glVertexAttribPointer(
+    0, 3, GL_FLOAT, GL_FALSE,
+    5 * sizeof(float), (void*)0
+);
+
+glEnableVertexAttribArray(0);
+
+// Texture coordinate attribute
+glVertexAttribPointer(
+    1, 2, GL_FLOAT, GL_FALSE,
+    5 * sizeof(float), (void*)(3 * sizeof(float))
+);
+
+glEnableVertexAttribArray(1);
+
+glBindBuffer(GL_ARRAY_BUFFER, 0);
+glBindVertexArray(0);
+// Allocate transparent HUD texture: 400 x 150 pixels
+glTexImage2D(
+    GL_TEXTURE_2D,
+    0,
+    GL_RGBA8,
+    400,
+    150,
+    0,
+    GL_BGRA,
+    GL_UNSIGNED_BYTE,
+    nullptr
+);
+
+glBindTexture(GL_TEXTURE_2D, 0);
 
     // Set viewport
     glViewport(0, 0, imgWidth, imgHeight);
@@ -417,7 +486,112 @@ glTexImage2D(
 
     return true;
 }
+void OpenGLRenderer::updatePerformanceHUD(
+    double fps,
+    double kernelTimeMs,
+    double gpuRenderTimeMs)
+{
+    // Create transparent HUD image
+    cv::Mat hudImage(
+        150,
+        400,
+        CV_8UC4,
+        cv::Scalar(0, 0, 0, 0)
+    );
 
+    // Draw semi-transparent background
+    cv::rectangle(
+        hudImage,
+        cv::Point(0, 0),
+        cv::Point(399, 149),
+        cv::Scalar(25, 25, 25, 210),
+        cv::FILLED
+    );
+
+    // Format FPS
+    ostringstream fpsText;
+    fpsText << fixed << setprecision(2)
+            << "Application FPS: " << fps;
+
+    // Format CUDA kernel time
+    ostringstream kernelText;
+    kernelText << fixed << setprecision(3)
+               << "CUDA Kernel: " << kernelTimeMs << " ms";
+
+    // Format GPU rendering time
+    ostringstream renderText;
+    renderText << fixed << setprecision(3)
+               << "GPU Render: " << gpuRenderTimeMs << " ms";
+
+    // Display HUD heading
+    cv::putText(
+        hudImage,
+        "PERFORMANCE HUD",
+        cv::Point(15, 30),
+        cv::FONT_HERSHEY_SIMPLEX,
+        0.65,
+        cv::Scalar(100, 220, 255, 255),
+        2,
+        cv::LINE_AA
+    );
+
+    // Display FPS
+    cv::putText(
+        hudImage,
+        fpsText.str(),
+        cv::Point(15, 65),
+        cv::FONT_HERSHEY_SIMPLEX,
+        0.55,
+        cv::Scalar(255, 255, 255, 255),
+        1,
+        cv::LINE_AA
+    );
+
+    // Display CUDA kernel latency
+    cv::putText(
+        hudImage,
+        kernelText.str(),
+        cv::Point(15, 100),
+        cv::FONT_HERSHEY_SIMPLEX,
+        0.55,
+        cv::Scalar(255, 255, 255, 255),
+        1,
+        cv::LINE_AA
+    );
+
+    // Display GPU rendering time
+    cv::putText(
+        hudImage,
+        renderText.str(),
+        cv::Point(15, 135),
+        cv::FONT_HERSHEY_SIMPLEX,
+        0.55,
+        cv::Scalar(255, 255, 255, 255),
+        1,
+        cv::LINE_AA
+    );
+
+    // Upload HUD image to OpenGL texture
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+
+    glBindTexture(GL_TEXTURE_2D, hudTexture);
+
+    glTexSubImage2D(
+        GL_TEXTURE_2D,
+        0,
+        0,
+        0,
+        400,
+        150,
+        GL_BGRA,
+        GL_UNSIGNED_BYTE,
+        hudImage.data
+    );
+
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
 
 // -------------------------------
 // Map PBO for CUDA access
@@ -857,8 +1031,27 @@ current = 1 - current;
 
     glBindTexture(GL_TEXTURE_2D, 0);
  
+ // ================= HUD goes here =================
+    glm::mat4 hudMVP(1.0f);
 
-    // Present rendered frame
+    glUniformMatrix4fv(
+        mvpLocation,                 // reuse the existing variable, do NOT declare it again
+        1,
+        GL_FALSE,
+        glm::value_ptr(hudMVP)
+    );
+
+    //glEnable(GL_BLEND);
+    //glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, hudTexture);
+    glBindVertexArray(hudVAO);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+
+    glBindVertexArray(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    //glDisable(GL_BLEND);
     glfwSwapBuffers(window);
 	
 }
@@ -902,6 +1095,23 @@ void OpenGLRenderer::cleanup()
             timeQuery[0] = 0;
             timeQuery[1] = 0;
         }
+if (hudTexture != 0)
+{
+    glDeleteTextures(1, &hudTexture);
+    hudTexture = 0;
+}
+
+if (hudVBO != 0)
+{
+    glDeleteBuffers(1, &hudVBO);
+    hudVBO = 0;
+}
+
+if (hudVAO != 0)
+{
+    glDeleteVertexArrays(1, &hudVAO);
+    hudVAO = 0;
+}
  
         // Delete PBO
         if (PBO != 0)
