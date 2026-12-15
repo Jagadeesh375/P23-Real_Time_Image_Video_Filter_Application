@@ -72,7 +72,10 @@ OpenGLRenderer::~OpenGLRenderer()
 {
     cleanup();
 }
-
+double OpenGLRenderer::getGpuRenderTimeMs()
+{
+    return gpuDrawMs;
+}
 
 // Initialize GLFW, OpenGL context, Texture and PBO
 bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
