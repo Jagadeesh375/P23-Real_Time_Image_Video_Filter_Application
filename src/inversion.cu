@@ -1,9 +1,13 @@
-
 #include <iostream>
 #include <cstddef>
+
 #include "invert.h"
 
-__global__ void inversionKernel(unsigned char* input, unsigned char* output, int width, int height)
+__global__ void inversionKernel(
+    unsigned char* input,
+    unsigned char* output,
+    int width,
+    int height)
 {
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y;
@@ -20,13 +24,13 @@ __global__ void inversionKernel(unsigned char* input, unsigned char* output, int
 
 Inversion::Inversion()
 {
-    d_input = nullptr;
-
     imgWidth = 0;
     imgHeight = 0;
 
     startEvent = nullptr;
     stopEvent = nullptr;
+
+    kernelTimeMs = 0.0f;
 }
 
 Inversion::~Inversion()
@@ -47,16 +51,7 @@ bool Inversion::initialize(int width, int height)
     imgWidth = width;
     imgHeight = height;
 
-    size_t size = static_cast<size_t>(width) * height * 3;
-
-    // Allocate only input memory
-    if (cudaMalloc(&d_input, size) != cudaSuccess)
-    {
-        std::cerr << "Failed to allocate input memory\n";
-        cleanup();
-        return false;
-    }
-
+    // Create CUDA events for kernel timing
     if (cudaEventCreate(&startEvent) != cudaSuccess)
     {
         std::cerr << "Failed to create start event\n";
@@ -76,40 +71,46 @@ bool Inversion::initialize(int width, int height)
     return true;
 }
 
-bool Inversion::process(unsigned char* input, unsigned char* pboOutput, int width, int height)
+bool Inversion::process(
+    unsigned char* d_input,
+    unsigned char* pboOutput,
+    int width,
+    int height)
 {
-    if (input == nullptr || pboOutput == nullptr ||
-        d_input == nullptr || width != imgWidth || height != imgHeight)
+    if (d_input == nullptr ||
+        pboOutput == nullptr ||
+        width != imgWidth ||
+        height != imgHeight)
     {
         std::cerr << "Invalid input or image dimensions\n";
         return false;
     }
 
-    size_t size = width * height * 3;
-
-    // Step 1: Copy camera frame from host to CUDA device
-    if (cudaMemcpy(d_input, input, size, cudaMemcpyHostToDevice) != cudaSuccess)
-    {
-        std::cerr << "Host to device copy failed\n";
-        return false;
-    }
-
-    // Step 2: Configure CUDA grid and block
+    // Configure CUDA block and grid
     dim3 block(16, 16);
 
-    dim3 grid((width + block.x - 1) / block.x,
-              (height + block.y - 1) / block.y);
+    dim3 grid(
+        (width + block.x - 1) / block.x,
+        (height + block.y - 1) / block.y
+    );
 
-    // Step 3: Start kernel timing
+    // Reset kernel timing
+    kernelTimeMs = 0.0f;
+
+    // Record kernel start time
     if (cudaEventRecord(startEvent) != cudaSuccess)
     {
         std::cerr << "Failed to record start event\n";
         return false;
     }
 
-    // Step 4: Launch kernel
-    // Output is written directly into the mapped OpenGL PBO
-    inversionKernel<<<grid, block>>>(d_input, pboOutput, width, height);
+    // Launch inversion kernel
+    inversionKernel<<<grid, block>>>(
+        d_input,
+        pboOutput,
+        width,
+        height
+    );
 
     if (cudaGetLastError() != cudaSuccess)
     {
@@ -117,36 +118,43 @@ bool Inversion::process(unsigned char* input, unsigned char* pboOutput, int widt
         return false;
     }
 
-    // Step 5: Wait for kernel completion
-    if (cudaEventRecord(stopEvent) != cudaSuccess ||
-        cudaEventSynchronize(stopEvent) != cudaSuccess)
+    // Record kernel completion
+    if (cudaEventRecord(stopEvent) != cudaSuccess)
     {
-        std::cerr << "Kernel execution or synchronization failed\n";
+        std::cerr << "Failed to record stop event\n";
         return false;
     }
 
-    // Step 6: Calculate kernel execution time
-    float elapsedTime = 0.0f;
-
-    if (cudaEventElapsedTime(&elapsedTime, startEvent, stopEvent) == cudaSuccess)
+    // Wait for kernel completion
+    if (cudaEventSynchronize(stopEvent) != cudaSuccess)
     {
-        std::cout << "Inversion kernel time: " << elapsedTime << " ms\n";
+        std::cerr << "Inversion kernel execution failed\n";
+        return false;
     }
 
+    // Calculate kernel execution time
+    if (cudaEventElapsedTime(
+            &kernelTimeMs,
+            startEvent,
+            stopEvent) != cudaSuccess)
+    {
+        std::cerr << "Failed to calculate kernel time\n";
+        return false;
+    }
+
+    // Output is already written directly into the mapped OpenGL PBO.
     // No device-to-host copy is required.
-    // CUDA has already written the output into the mapped PBO.
 
     return true;
 }
 
+float Inversion::getKernelTime()
+{
+    return kernelTimeMs;
+}
+
 void Inversion::cleanup()
 {
-    if (d_input != nullptr)
-    {
-        cudaFree(d_input);
-        d_input = nullptr;
-    }
-
     if (startEvent != nullptr)
     {
         cudaEventDestroy(startEvent);
@@ -161,5 +169,6 @@ void Inversion::cleanup()
 
     imgWidth = 0;
     imgHeight = 0;
-}
 
+    kernelTimeMs = 0.0f;
+}

@@ -1,23 +1,92 @@
 #include <iostream>
+#include <iomanip>
+#include <cstring>
+
+#include <cuda_runtime.h>
+
 #include "application.h"
 
+using namespace std;
+
+
+// Return filter name
+static const char* getFilterName(int filter)
+{
+    if (filter == 0)
+        return "INVERSION";
+
+    if (filter == 1)
+        return "BOX BLUR";
+
+    if (filter == 2)
+        return "GRAYSCALE";
+
+    return "NONE";
+}
+
+
+// Constructor
 Application::Application()
 {
     imgWidth = 0;
     imgHeight = 0;
+
     selectedFilter = 0;
+    previousFilter = -1;
+    lastExecutedFilter = -1;
+
     initialized = false;
+
+    inversionInitialized = false;
+    grayscaleInitialized = false;
+    blurInitialized = false;
+
+    h_input = nullptr;
+    d_input = nullptr;
+
+    inputBytes = 0;
+
+    capturedFrames = 0;
+    processedFrames = 0;
+    renderedFrames = 0;
+
+    captureTimeMs = 0.0;
+    kernelTimeMs = 0.0;
+    pboMapTimeMs = 0.0;
+    pboUnmapTimeMs = 0.0;
+    textureUpdateTimeMs = 0.0;
+    renderTimeMs = 0.0;
+
+    cameraFPS = 0.0;
+    processingFPS = 0.0;
+    renderingFPS = 0.0;
+    applicationFPS = 0.0;
+
+    previousCapturedFrames = 0;
+    previousProcessedFrames = 0;
+    previousRenderedFrames = 0;
 }
 
+
+// Destructor
 Application::~Application()
 {
     cleanup();
 }
 
+
+// Initialize application
 bool Application::initialize(const char* filterName)
 {
-    // Select the filter
+    if (initialized)
+        return true;
+
+
     if (strcmp(filterName, "invert") == 0)
+    {
+        selectedFilter = 0;
+    }
+    else if (strcmp(filterName, "blur") == 0)
     {
         selectedFilter = 1;
     }
@@ -25,181 +94,547 @@ bool Application::initialize(const char* filterName)
     {
         selectedFilter = 2;
     }
-    else if (strcmp(filterName, "blur") == 0)
-    {
-        selectedFilter = 3;
-    }
     else
     {
-        std::cerr << "Invalid filter selection!" << std::endl;
+        cerr << "Invalid filter name\n";
         return false;
     }
 
-    // Initialize camera
+
+    // --------------------------------
+    //  Initialize camera
+    // --------------------------------
+
     if (!camera.initialize())
     {
-        std::cerr << "Camera initialization failed!" << std::endl;
+        cerr << "Camera initialization failed\n";
+        cleanup();
         return false;
     }
 
-    // Capture one frame to determine image dimensions
-    if (!camera.capture(frame))
+    imgWidth = camera.getFrameWidth();
+    imgHeight = camera.getFrameHeight();
+
+    if (imgWidth <= 0 || imgHeight <= 0)
     {
-        std::cerr << "Failed to capture initial camera frame!" << std::endl;
+        cerr << "Invalid camera dimensions\n";
+        cleanup();
         return false;
     }
 
-    imgWidth = frame.cols;
-    imgHeight = frame.rows;
+    cout << "\nCamera initialized successfully\n";
+    cout << "Width       : " << imgWidth << endl;
+    cout << "Height      : " << imgHeight << endl;
+    cout << "Channels    : 3 (BGR)" << endl;
 
-    std::cout << "Image Width  : " << imgWidth << std::endl;
-    std::cout << "Image Height : " << imgHeight << std::endl;
 
-    // Initialize OpenGL renderer
-    // Filter selection determines PBO and texture channel count
-    if (!renderer.initialize(imgWidth, imgHeight, selectedFilter))
+    // --------------------------------
+    //  Allocate pinned input memory
+    // --------------------------------
+
+    inputBytes = (size_t)imgWidth * imgHeight * 3;
+
+    cudaError_t status = cudaHostAlloc(
+        (void**)&h_input,
+        inputBytes,
+        cudaHostAllocMapped
+    );
+
+    if (status != cudaSuccess)
     {
-        std::cerr << "OpenGL renderer initialization failed!" << std::endl;
+        cerr << "Pinned memory allocation failed: "
+             << cudaGetErrorString(status) << endl;
+
+        cleanup();
         return false;
     }
 
-    // Initialize the selected CUDA filter
-    bool filterInitialized = false;
+    // Get corresponding CUDA device pointer
+    status = cudaHostGetDevicePointer(
+        (void**)&d_input,
+        h_input,
+        0
+    );
 
-    if (selectedFilter == 1)
+    if (status != cudaSuccess)
     {
-        filterInitialized = inversion.initialize(imgWidth, imgHeight);
-    }
-    else if (selectedFilter == 2)
-    {
-        filterInitialized = grayscale.initialize(imgWidth, imgHeight);
-    }
-    else if (selectedFilter == 3)
-    {
-        filterInitialized = boxBlur.initialize(imgWidth, imgHeight);
-    }
+        cerr << "Getting mapped device pointer failed: "
+             << cudaGetErrorString(status) << endl;
 
-    if (!filterInitialized)
-    {
-        std::cerr << "CUDA filter initialization failed!" << std::endl;
+        cleanup();
         return false;
     }
+
+    cout << "Pinned input memory allocated successfully\n";
+    cout << "Input memory size: " << inputBytes << " bytes\n";
+
+
+    // --------------------------------
+    // Step 5: Create OpenCV Mat
+    // --------------------------------
+
+    frame = cv::Mat(
+        imgHeight,
+        imgWidth,
+        CV_8UC3,
+        h_input
+    );
+
+
+    // --------------------------------
+    // Step 6: Initialize CUDA filters
+    // --------------------------------
+
+    if (!inversion.initialize(imgWidth, imgHeight))
+    {
+        cerr << "Inversion initialization failed\n";
+        cleanup();
+        return false;
+    }
+
+    inversionInitialized = true;
+
+
+    if (!grayscale.initialize(imgWidth, imgHeight))
+    {
+        cerr << "Grayscale initialization failed\n";
+        cleanup();
+        return false;
+    }
+
+    grayscaleInitialized = true;
+
+
+    if (!boxBlur.initialize(imgWidth, imgHeight))
+    {
+        cerr << "Box blur initialization failed\n";
+        cleanup();
+        return false;
+    }
+
+    blurInitialized = true;
+
+
+    // --------------------------------
+    // Step 7: Initialize OpenGL renderer
+    // --------------------------------
+
+    if (!renderer.initialize(
+            imgWidth,
+            imgHeight,
+            selectedFilter))
+    {
+        cerr << "OpenGL initialization failed\n";
+        cleanup();
+        return false;
+    }
+
+
+    // --------------------------------
+    // Step 8: Initialize performance monitoring
+    // --------------------------------
+
+    monitorStart = chrono::steady_clock::now();
+    lastMonitorUpdate = monitorStart;
+
+    previousCapturedFrames = 0;
+    previousProcessedFrames = 0;
+    previousRenderedFrames = 0;
 
     initialized = true;
 
-    std::cout << "Application initialized successfully!" << std::endl;
+    cout << "\nApplication initialized successfully\n";
+
+    cout << "Initial filter: "
+         << getFilterName(selectedFilter) << endl;
+
+    cout << "\nKeyboard controls:\n";
+    cout << "I - Inversion\n";
+    cout << "B - Box Blur\n";
+    cout << "G - Grayscale\n";
+    cout << "ESC - Exit\n";
 
     return true;
 }
+
+
+// --------------------------------
+// Execute selected CUDA filter
+// --------------------------------
+
+void Application::executeFilter(unsigned char* pboOutput)
+{
+    if (selectedFilter == 0)
+    {
+        inversion.process(
+            d_input,
+            pboOutput,
+            imgWidth,
+            imgHeight
+        );
+
+        kernelTimeMs = inversion.getKernelTime();
+    }
+    else if (selectedFilter == 1)
+    {
+        boxBlur.process(
+            d_input,
+            pboOutput,
+            imgWidth,
+            imgHeight,
+	    renderer.getBlurRadius()
+        );
+
+        kernelTimeMs = boxBlur.getKernelTime();
+    }
+    else if (selectedFilter == 2)
+    {
+        grayscale.process(
+            d_input,
+            pboOutput,
+            imgWidth,
+            imgHeight
+        );
+
+        kernelTimeMs = grayscale.getKernelTime();
+    }
+}
+
+
+// --------------------------------
+// Display performance information
+// --------------------------------
+
+void Application::displayPerformance()
+{
+    auto currentTime = chrono::steady_clock::now();
+
+    double elapsedMs = chrono::duration<double, milli>(
+        currentTime - lastMonitorUpdate
+    ).count();
+
+    if (elapsedMs < 1000.0)
+        return;
+
+    double elapsedSeconds = elapsedMs / 1000.0;
+
+    cameraFPS =
+        (capturedFrames - previousCapturedFrames) / elapsedSeconds;
+
+    processingFPS =
+        (processedFrames - previousProcessedFrames) / elapsedSeconds;
+
+    renderingFPS =
+        (renderedFrames - previousRenderedFrames) / elapsedSeconds;
+
+    double totalElapsedSeconds =
+        chrono::duration<double>(
+            currentTime - monitorStart
+        ).count();
+
+    if (totalElapsedSeconds > 0.0)
+    {
+        applicationFPS =
+            renderedFrames / totalElapsedSeconds;
+    }
+
+
+    previousCapturedFrames = capturedFrames;
+    previousProcessedFrames = processedFrames;
+    previousRenderedFrames = renderedFrames;
+
+    lastMonitorUpdate = currentTime;
+
+
+    // Clear terminal and update monitor
+    cout << "\033[2J\033[H";
+
+    cout << "============================================\n";
+    cout << "       REAL-TIME IMAGE FILTER MONITOR\n";
+    cout << "============================================\n";
+
+    cout << fixed << setprecision(2);
+
+    cout << "\nFILTER STATUS\n";
+
+    cout << "Current Filter  : "
+         << getFilterName(lastExecutedFilter) << endl;
+
+    cout << "Previous Filter : "
+         << getFilterName(previousFilter) << endl;
+
+
+    cout << "\nEXECUTION TIMES (ms)\n";
+
+    cout << "Camera Capture  : "
+         << captureTimeMs << endl;
+
+    cout << "CUDA Kernel     : "
+         << kernelTimeMs << endl;
+
+    cout << "PBO Map         : "
+         << pboMapTimeMs << endl;
+
+    cout << "PBO Unmap       : "
+         << pboUnmapTimeMs << endl;
+
+    cout << "Texture Update  : "
+         << textureUpdateTimeMs << endl;
+
+    cout << "OpenGL Render   : "
+         << renderTimeMs << endl;
+
+
+    cout << "\nFRAME RATES\n";
+
+    cout << "Camera FPS      : "
+         << cameraFPS << endl;
+
+    cout << "Processing FPS  : "
+         << processingFPS << endl;
+
+    cout << "Rendering FPS   : "
+         << renderingFPS << endl;
+
+    cout << "Application FPS : "
+         << applicationFPS << endl;
+
+
+    cout << "\nFRAME COUNTS\n";
+
+    cout << "Captured Frames : "
+         << capturedFrames << endl;
+
+    cout << "Processed Frames: "
+         << processedFrames << endl;
+
+    cout << "Rendered Frames : "
+         << renderedFrames << endl;
+
+    cout << "\n============================================\n";
+}
+
+
+// --------------------------------
+// Main application loop
+// --------------------------------
 
 void Application::run()
 {
     if (!initialized)
     {
-        std::cerr << "Application is not initialized!" << std::endl;
+        cerr << "Application is not initialized\n";
         return;
     }
 
+
     while (!renderer.windowShouldClose())
     {
-        // Capture camera frame
+        // --------------------------------
+        // Step 1: Handle keyboard input
+        // --------------------------------
+
+        renderer.pollInput();
+
+        selectedFilter = renderer.getSelectedFilter();
+
+
+        // --------------------------------
+        // Step 2: Capture camera frame
+        // --------------------------------
+
         if (!camera.capture(frame))
         {
-            std::cerr << "Camera frame capture failed!" << std::endl;
-            break;
+            continue;
         }
 
-        // Map OpenGL PBO for CUDA access
+        capturedFrames++;
+
+        captureTimeMs = camera.getCaptureTime();
+
+
+        // --------------------------------
+        // Step 3: Map OpenGL PBO
+        // --------------------------------
+
+        auto startTime = chrono::steady_clock::now();
+
         if (!renderer.mapPBO())
         {
-            std::cerr << "Failed to map PBO!" << std::endl;
-            break;
+            continue;
         }
+
+        auto endTime = chrono::steady_clock::now();
+
+        pboMapTimeMs =
+            chrono::duration<double, milli>(
+                endTime - startTime
+            ).count();
+
+
+        // --------------------------------
+        // Step 4: Get mapped PBO pointer
+        // --------------------------------
 
         unsigned char* pboOutput = nullptr;
+
         size_t pboSize = 0;
 
-        // Get the CUDA device pointer to the mapped PBO
         if (!renderer.getMappedPointer(&pboOutput, &pboSize))
         {
-            std::cerr << "Failed to get mapped PBO pointer!" << std::endl;
             renderer.unmapPBO();
-            break;
+            continue;
         }
 
-        // Execute the selected CUDA filter
-        bool processSuccess = false;
+        if (pboSize < inputBytes)
+        {
+            cerr << "PBO size is smaller than input frame size\n";
 
-        if (selectedFilter == 1)
-        {
-            processSuccess = inversion.process(
-                frame.data,
-                pboOutput,
-                imgWidth,
-                imgHeight
-            );
-        }
-        else if (selectedFilter == 2)
-        {
-            processSuccess = grayscale.process(
-                frame.data,
-                pboOutput,
-                imgWidth,
-                imgHeight
-            );
-        }
-        else if (selectedFilter == 3)
-        {
-            processSuccess = boxBlur.process(
-                frame.data,
-                pboOutput,
-                imgWidth,
-                imgHeight
-            );
+            renderer.unmapPBO();
+            continue;
         }
 
-        // Unmap PBO before OpenGL accesses it
+
+        // --------------------------------
+        // Step 5: Execute selected CUDA filter
+        // --------------------------------
+
+        executeFilter(pboOutput);
+
+        processedFrames++;
+
+
+        // Update previous filter only when a different filter
+        // has successfully executed.
+
+        if (lastExecutedFilter != selectedFilter)
+        {
+            previousFilter = lastExecutedFilter;
+            lastExecutedFilter = selectedFilter;
+        }
+
+
+        // --------------------------------
+        // Step 6: Unmap PBO
+        // --------------------------------
+
+        startTime = chrono::steady_clock::now();
+
         if (!renderer.unmapPBO())
         {
-            std::cerr << "Failed to unmap PBO!" << std::endl;
-            break;
+            continue;
         }
 
-        if (!processSuccess)
-        {
-            std::cerr << "CUDA filter processing failed!" << std::endl;
-            break;
-        }
+        endTime = chrono::steady_clock::now();
 
-        // Upload PBO contents into the OpenGL texture
+        pboUnmapTimeMs =
+            chrono::duration<double, milli>(
+                endTime - startTime
+            ).count();
+
+
+        // --------------------------------
+        // Step 7: Update OpenGL texture
+        // --------------------------------
+
+        startTime = chrono::steady_clock::now();
+
         if (!renderer.updateTexture())
         {
-            std::cerr << "Texture update failed!" << std::endl;
-            break;
+            continue;
         }
-	renderer.render();
-        // Process window events
-        glfwPollEvents();
 
-        // Rendering must be performed here if your renderer
-        // provides shader and render functionality.
+        endTime = chrono::steady_clock::now();
+
+        textureUpdateTimeMs =
+            chrono::duration<double, milli>(
+                endTime - startTime
+            ).count();
+
+
+        // --------------------------------
+        // Step 8: Render processed frame
+        // --------------------------------
+
+        startTime = chrono::steady_clock::now();
+
+        renderer.render();
+
+        endTime = chrono::steady_clock::now();
+
+        renderTimeMs =
+            chrono::duration<double, milli>(
+                endTime - startTime
+            ).count();
+
+        renderedFrames++;
+
+
+        // --------------------------------
+        // Step 9: Update performance monitor
+        // --------------------------------
+
+        displayPerformance();
     }
-
-    std::cout << "Application execution completed!" << std::endl;
 }
+
+
+// --------------------------------
+// Cleanup application resources
+// --------------------------------
 
 void Application::cleanup()
 {
-    // Release CUDA filter resources
-    inversion.cleanup();
-    grayscale.cleanup();
-    boxBlur.cleanup();
+    // Cleanup CUDA filters
 
-    // Release OpenGL and CUDA-OpenGL interop resources
+    if (inversionInitialized)
+    {
+        inversion.cleanup();
+        inversionInitialized = false;
+    }
+
+    if (grayscaleInitialized)
+    {
+        grayscale.cleanup();
+        grayscaleInitialized = false;
+    }
+
+    if (blurInitialized)
+    {
+        boxBlur.cleanup();
+        blurInitialized = false;
+    }
+
+
+    // Cleanup OpenGL and CUDA interop resources
+
     renderer.cleanup();
 
-    // Release camera resources
+
+    // Release camera
+
     camera.cleanup();
+
+
+    // Release OpenCV Mat header
+
+    frame.release();
+
+
+    // Release pinned host memory
+
+    if (h_input != nullptr)
+    {
+        cudaFreeHost(h_input);
+
+        h_input = nullptr;
+        d_input = nullptr;
+    }
+
+    inputBytes = 0;
+
+    imgWidth = 0;
+    imgHeight = 0;
 
     initialized = false;
 }

@@ -1,35 +1,47 @@
 #include <iostream>
 #include <cstddef>
+
 #include "box_blur.h"
 
-#include <cuda_runtime.h>
+#define MAX_BLUR_RADIUS 7
 
-__global__ void boxBlurKernel(unsigned char *input, unsigned char *output, int width,int height)
+__global__ void boxBlurKernel(
+    const unsigned char* input,
+    unsigned char* output,
+    int width,
+    int height,
+    int radius)
 {
-    int filter_size = 7;
-    int halo_pixel = (filter_size - 1) / 2;
+    int filter_size = 2 * radius + 1;
 
-    int tile_size = blockDim.x + 2 * halo_pixel;
+    // Maximum halo is 7 pixels.
+    int halo_pixel = MAX_BLUR_RADIUS;
 
-    // Shared memory for 22 x 22 pixels, 3 channels (BGR)
-    __shared__ unsigned char tile[22][22][3];
+    // Block size 16 + maximum halo 14 = 30.
+    int tile_size = blockDim.x + 2 * MAX_BLUR_RADIUS;
 
-    // Thread coordinates inside the block
+    // Shared memory for 30 x 30 pixels, 3 BGR channels.
+    __shared__ unsigned char tile[30][30][3];
+
     int tx = threadIdx.x;
     int ty = threadIdx.y;
 
-    // Step 1: Load pixels from global memory into shared memory
-    for(int y = ty; y < tile_size; y += blockDim.y)
+    // Step 1: Load pixels into shared memory.
+    for (int y = ty; y < tile_size; y += blockDim.y)
     {
-        for(int x = tx; x < tile_size; x += blockDim.x)
+        for (int x = tx; x < tile_size; x += blockDim.x)
         {
-            // Original image coordinates
-            int globalx = blockIdx.x * blockDim.x + x - halo_pixel;
-            int globaly = blockIdx.y * blockDim.y + y - halo_pixel;
+            int globalx =
+                blockIdx.x * blockDim.x + x - halo_pixel;
 
-            if(globalx >= 0 && globalx < width && globaly >= 0 && globaly < height)
+            int globaly =
+                blockIdx.y * blockDim.y + y - halo_pixel;
+
+            if (globalx >= 0 && globalx < width &&
+                globaly >= 0 && globaly < height)
             {
-                int index = (globaly * width + globalx) * 3;
+                size_t index =
+                    ((size_t)globaly * width + globalx) * 3;
 
                 tile[y][x][0] = input[index];
                 tile[y][x][1] = input[index + 1];
@@ -37,7 +49,7 @@ __global__ void boxBlurKernel(unsigned char *input, unsigned char *output, int w
             }
             else
             {
-                // Zero padding at image boundaries
+                // Zero padding at image boundaries.
                 tile[y][x][0] = 0;
                 tile[y][x][1] = 0;
                 tile[y][x][2] = 0;
@@ -45,66 +57,82 @@ __global__ void boxBlurKernel(unsigned char *input, unsigned char *output, int w
         }
     }
 
-    // Step 2: Wait until all threads finish loading
+    // Step 2: Synchronize all threads.
     __syncthreads();
 
-    // Step 3: Calculate output image coordinates
-    int x = blockIdx.x * blockDim.x + threadIdx.x;
-    int y = blockIdx.y * blockDim.y + threadIdx.y;
+    // Step 3: Calculate output coordinates.
+    int x = blockIdx.x * blockDim.x + tx;
+    int y = blockIdx.y * blockDim.y + ty;
 
-    if(x < width && y < height)
+    if (x < width && y < height)
     {
-        // Corresponding center position in shared memory
+        // Center position in shared memory.
         int sx = tx + halo_pixel;
         int sy = ty + halo_pixel;
-
-        int fx, fy;
 
         int blue_sum = 0;
         int green_sum = 0;
         int red_sum = 0;
 
-        // Step 4: Apply 7x7 box blur
-        for(fy = 0; fy < filter_size; fy++)
+        // Step 4: Apply selected blur radius.
+        for (int fy = -radius; fy <= radius; fy++)
         {
-            for(fx = 0; fx < filter_size; fx++)
+            for (int fx = -radius; fx <= radius; fx++)
             {
-                blue_sum += tile[sy + fy - halo_pixel][sx + fx - halo_pixel][0];
+                blue_sum += tile[sy + fy][sx + fx][0];
 
-                green_sum += tile[sy + fy - halo_pixel][sx + fx - halo_pixel][1];
+                green_sum += tile[sy + fy][sx + fx][1];
 
-                red_sum += tile[sy + fy - halo_pixel][sx + fx - halo_pixel][2];
+                red_sum += tile[sy + fy][sx + fx][2];
             }
         }
 
-        // Step 5: Calculate average intensity
-        int blue_avg = blue_sum / (filter_size * filter_size);
-        int green_avg = green_sum / (filter_size * filter_size);
-        int red_avg = red_sum / (filter_size * filter_size);
+        // Step 5: Calculate average.
+        int total_pixels = filter_size * filter_size;
 
-        // Step 6: Write blurred pixel into output image
-        int index = (y * width + x) * 3;
+        int blue_avg = blue_sum / total_pixels;
+        int green_avg = green_sum / total_pixels;
+        int red_avg = red_sum / total_pixels;
+
+        // Step 6: Write output to OpenGL PBO.
+        size_t index = ((size_t)y * width + x) * 3;
 
         output[index] = blue_avg;
         output[index + 1] = green_avg;
         output[index + 2] = red_avg;
     }
 }
+
+
+// --------------------------------
+// Constructor
+// --------------------------------
+
 BoxBlur::BoxBlur()
 {
-    d_input = nullptr;
-
     imgWidth = 0;
     imgHeight = 0;
 
     startEvent = nullptr;
     stopEvent = nullptr;
+
+    kernelTimeMs = 0.0f;
 }
+
+
+// --------------------------------
+// Destructor
+// --------------------------------
 
 BoxBlur::~BoxBlur()
 {
     cleanup();
 }
+
+
+// --------------------------------
+// Initialize BoxBlur
+// --------------------------------
 
 bool BoxBlur::initialize(int width, int height)
 {
@@ -119,25 +147,24 @@ bool BoxBlur::initialize(int width, int height)
     imgWidth = width;
     imgHeight = height;
 
-    size_t size = width * height * 3;
+    cudaError_t status = cudaEventCreate(&startEvent);
 
-    if (cudaMalloc(&d_input, size) != cudaSuccess)
+    if (status != cudaSuccess)
     {
-        std::cerr << "Failed to allocate input memory\n";
+        std::cerr << "Failed to create start event: "
+                  << cudaGetErrorString(status) << "\n";
+
         cleanup();
         return false;
     }
 
-    if (cudaEventCreate(&startEvent) != cudaSuccess)
-    {
-        std::cerr << "Failed to create start event\n";
-        cleanup();
-        return false;
-    }
+    status = cudaEventCreate(&stopEvent);
 
-    if (cudaEventCreate(&stopEvent) != cudaSuccess)
+    if (status != cudaSuccess)
     {
-        std::cerr << "Failed to create stop event\n";
+        std::cerr << "Failed to create stop event: "
+                  << cudaGetErrorString(status) << "\n";
+
         cleanup();
         return false;
     }
@@ -147,76 +174,144 @@ bool BoxBlur::initialize(int width, int height)
     return true;
 }
 
-bool BoxBlur::process(unsigned char* input, unsigned char* pboOutput, int width, int height)
+
+// --------------------------------
+// Process Image
+// --------------------------------
+
+bool BoxBlur::process(
+    unsigned char* d_input,
+    unsigned char* pboOutput,
+    int width,
+    int height,
+    int radius)
 {
-    if (input == nullptr || pboOutput == nullptr || d_input == nullptr ||
-        width != imgWidth || height != imgHeight)
+    if (d_input == nullptr ||
+        pboOutput == nullptr ||
+        width != imgWidth ||
+        height != imgHeight)
     {
         std::cerr << "Invalid input or image dimensions\n";
         return false;
     }
 
-    size_t size = width * height * 3;
-
-    if (cudaMemcpy(d_input, input, size, cudaMemcpyHostToDevice) != cudaSuccess)
+    if (radius < 1 || radius > MAX_BLUR_RADIUS)
     {
-        std::cerr << "Host to device copy failed\n";
+        std::cerr << "Invalid blur radius. Supported range: 1 to 7\n";
         return false;
     }
 
+    // Configure CUDA block and grid.
     dim3 block(16, 16);
 
-    dim3 grid((width + block.x - 1) / block.x,
-              (height + block.y - 1) / block.y);
+    dim3 grid(
+        (width + block.x - 1) / block.x,
+        (height + block.y - 1) / block.y
+    );
 
-    cudaEventRecord(startEvent);
+    kernelTimeMs = 0.0f;
 
-    boxBlurKernel<<<grid, block>>>(d_input, pboOutput, width, height);
+    // Record kernel start time.
+    cudaError_t status = cudaEventRecord(startEvent);
 
-    if (cudaGetLastError() != cudaSuccess)
+    if (status != cudaSuccess)
     {
-        std::cerr << "BoxBlur kernel launch failed\n";
+        std::cerr << "Failed to record start event: "
+                  << cudaGetErrorString(status) << "\n";
+
         return false;
     }
 
-    cudaEventRecord(stopEvent);
+    // Execute CUDA box blur kernel.
+    boxBlurKernel<<<grid, block>>>(
+        d_input,
+        pboOutput,
+        width,
+        height,
+        radius
+    );
 
-    if (cudaEventSynchronize(stopEvent) != cudaSuccess)
+    status = cudaGetLastError();
+
+    if (status != cudaSuccess)
     {
-        std::cerr << "CUDA event synchronization failed\n";
+        std::cerr << "BoxBlur kernel launch failed: "
+                  << cudaGetErrorString(status) << "\n";
+
         return false;
     }
 
-    float elapsedTime = 0.0f;
+    // Record kernel completion.
+    status = cudaEventRecord(stopEvent);
 
-    cudaEventElapsedTime(&elapsedTime, startEvent, stopEvent);
+    if (status != cudaSuccess)
+    {
+        std::cerr << "Failed to record stop event: "
+                  << cudaGetErrorString(status) << "\n";
 
-    std::cout << "BoxBlur kernel time: " << elapsedTime << " ms\n";
+        return false;
+    }
+
+    // Wait for kernel completion.
+    status = cudaEventSynchronize(stopEvent);
+
+    if (status != cudaSuccess)
+    {
+        std::cerr << "BoxBlur kernel execution failed: "
+                  << cudaGetErrorString(status) << "\n";
+
+        return false;
+    }
+
+    // Calculate kernel execution time.
+    status = cudaEventElapsedTime(
+        &kernelTimeMs,
+        startEvent,
+        stopEvent
+    );
+
+    if (status != cudaSuccess)
+    {
+        std::cerr << "Failed to calculate kernel time: "
+                  << cudaGetErrorString(status) << "\n";
+
+        return false;
+    }
 
     return true;
 }
 
+
+// --------------------------------
+// Get Kernel Time
+// --------------------------------
+
+float BoxBlur::getKernelTime()
+{
+    return kernelTimeMs;
+}
+
+
+// --------------------------------
+// Cleanup
+// --------------------------------
+
 void BoxBlur::cleanup()
 {
-if (d_input != nullptr)
-{
-cudaFree(d_input);
-d_input = nullptr;
-}
+    if (startEvent != nullptr)
+    {
+        cudaEventDestroy(startEvent);
+        startEvent = nullptr;
+    }
 
-if (startEvent != nullptr)
-{
-    cudaEventDestroy(startEvent);
-    startEvent = nullptr;
-}
+    if (stopEvent != nullptr)
+    {
+        cudaEventDestroy(stopEvent);
+        stopEvent = nullptr;
+    }
 
-if (stopEvent != nullptr)
-{
-    cudaEventDestroy(stopEvent);
-    stopEvent = nullptr;
-}
+    imgWidth = 0;
+    imgHeight = 0;
 
-imgWidth = 0;
-imgHeight = 0;
-
+    kernelTimeMs = 0.0f;
 }

@@ -8,12 +8,18 @@ class Camera
 private:
     cv::VideoCapture cap;
 
+    int frameWidth;
+    int frameHeight;
+
+    double reportedFPS;
+    double captureTimeMs;
+
 public:
+
     Camera();
 
     ~Camera();
 
-    // Prevent copying of camera resources
     Camera(const Camera&) = delete;
     Camera& operator=(const Camera&) = delete;
 
@@ -21,8 +27,15 @@ public:
 
     bool capture(cv::Mat& frame);
 
+    int getFrameWidth();
+
+    int getFrameHeight();
+
+    double getCaptureTime();
+
+    double getCameraFPS();
+
     void cleanup();
 };
 
 #endif
-
