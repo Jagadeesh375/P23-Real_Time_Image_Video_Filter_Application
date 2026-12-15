@@ -34,8 +34,8 @@ private:
     int channels;
     int selectedFilter;
 GLuint timeQuery[2];
+bool queryPending[2];
 int current;
-bool firstFrame;
 double gpuDrawMs;
     	
     int blurRadius;
