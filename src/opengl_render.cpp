@@ -57,10 +57,14 @@ OpenGLRenderer::OpenGLRenderer()
     channels = 0;
     selectedFilter=0;
 	timeQuery[0] = 0;
-   timeQuery[1] = 0;
-   current = 0;
-  firstFrame = true;
-   gpuDrawMs = 0.0;
+timeQuery[1] = 0;
+
+queryPending[0] = false;
+queryPending[1] = false;
+
+current = 0;
+
+gpuDrawMs = 0.0;
     blurRadius=3;
     increaseRadiusKeyPressed=false;
     decreaseRadiusKeyPressed=false;
@@ -683,25 +687,50 @@ bool OpenGLRenderer::windowShouldClose()
 
 void OpenGLRenderer::render()
 {
-	 if (!firstFrame)
+	 int queryIndex = current;
+
+     bool measureFrame = true;
+
+// Check whether this query has a pending result
+if (queryPending[queryIndex])
+{
+    GLint available = GL_FALSE;
+
+    glGetQueryObjectiv(
+        timeQuery[queryIndex],
+        GL_QUERY_RESULT_AVAILABLE,
+        &available
+    );
+
+    if (available)
     {
         GLuint64 ns = 0;
- 
+
         glGetQueryObjectui64v(
-            timeQuery[1 - current],
+            timeQuery[queryIndex],
             GL_QUERY_RESULT,
             &ns
         );
- 
-        gpuDrawMs = ns / 1000000.0;     // nanoseconds -> milliseconds
+
+        gpuDrawMs = ns / 1000000.0;
+
+        queryPending[queryIndex] = false;
     }
- 
- 
-    // ---------------------------------------------
-    // Start THIS frame's GPU stopwatch
-    // ---------------------------------------------
- 
-    glBeginQuery(GL_TIME_ELAPSED, timeQuery[current]);
+    else
+    {
+        // GPU has not finished. Do not wait or reuse this query.
+        measureFrame = false;
+    }
+}
+
+// Start measuring if the query is available
+if (measureFrame)
+{
+    glBeginQuery(
+        GL_TIME_ELAPSED,
+        timeQuery[queryIndex]
+    );
+}
 
     // Clear previous frame
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -812,26 +841,26 @@ void OpenGLRenderer::render()
         0,
         4
     );
+	if (measureFrame)
+{
+    glEndQuery(GL_TIME_ELAPSED);
+
+    queryPending[queryIndex] = true;
+}
+
+// Switch to the other query
+current = 1 - current;
 
 
     // Unbind resources
     glBindVertexArray(0);
 
     glBindTexture(GL_TEXTURE_2D, 0);
-
-    // ---------------------------------------------
-    // Stop THIS frame's GPU stopwatch (before the swap)
-    // ---------------------------------------------
- 
-    glEndQuery(GL_TIME_ELAPSED);
  
 
     // Present rendered frame
     glfwSwapBuffers(window);
 	
-    // Switch to the other stopwatch for the next frame
-    current = 1 - current;
-    firstFrame = false;
 }
 
 int OpenGLRenderer::getSelectedFilter()
