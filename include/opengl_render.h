@@ -19,6 +19,7 @@ private:
     // OpenGL resources
     GLuint VAO;
     GLuint VBO;
+    GLuint EBO;
     GLuint texture;
 
     // Pixel Buffer Object and shader program

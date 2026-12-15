@@ -48,6 +48,7 @@ OpenGLRenderer::OpenGLRenderer()
 
     VAO = 0;
     VBO = 0;
+    EBO=0;
     texture = 0;
     PBO = 0;
     shaderProgram = 0;
@@ -337,65 +338,70 @@ glBindTexture(GL_TEXTURE_2D, 0);
     // -------------------------------
     // Create Quad Vertices
     // -------------------------------
+// pos (3)            uv (2)
+float vertices[] = {
+ // Front (+Z)
+ -0.5f,-0.5f, 0.5f,  0,1,
+  0.5f,-0.5f, 0.5f,  1,1,
+  0.5f, 0.5f, 0.5f,  1,0,
+ -0.5f, 0.5f, 0.5f,  0,0,
+ // Back (-Z)
+  0.5f,-0.5f,-0.5f,  0,1,
+ -0.5f,-0.5f,-0.5f,  1,1,
+ -0.5f, 0.5f,-0.5f,  1,0,
+  0.5f, 0.5f,-0.5f,  0,0,
+ // Left (-X)
+ -0.5f,-0.5f,-0.5f,  0,1,
+ -0.5f,-0.5f, 0.5f,  1,1,
+ -0.5f, 0.5f, 0.5f,  1,0,
+ -0.5f, 0.5f,-0.5f,  0,0,
+ // Right (+X)
+  0.5f,-0.5f, 0.5f,  0,1,
+  0.5f,-0.5f,-0.5f,  1,1,
+  0.5f, 0.5f,-0.5f,  1,0,
+  0.5f, 0.5f, 0.5f,  0,0,
+ // Top (+Y)
+ -0.5f, 0.5f, 0.5f,  0,1,
+  0.5f, 0.5f, 0.5f,  1,1,
+  0.5f, 0.5f,-0.5f,  1,0,
+ -0.5f, 0.5f,-0.5f,  0,0,
+ // Bottom (-Y)
+ -0.5f,-0.5f,-0.5f,  0,1,
+  0.5f,-0.5f,-0.5f,  1,1,
+  0.5f,-0.5f, 0.5f,  1,0,
+ -0.5f,-0.5f, 0.5f,  0,0,
+};
 
-    float vertices[] =
-    {
-        // Position              // Texture coordinates
+unsigned int indices[] = {
+     0,  1,  2,   2,  3,  0,   // front
+     4,  5,  6,   6,  7,  4,   // back
+     8,  9, 10,  10, 11,  8,   // left
+    12, 13, 14,  14, 15, 12,   // right
+    16, 17, 18,  18, 19, 16,   // top
+    20, 21, 22,  22, 23, 20    // bottom
+};
 
-        -0.7f, -0.7f, 1.0f,     0.0f, 1.0f,
+glGenVertexArrays(1, &VAO);
+glGenBuffers(1, &VBO);
+glGenBuffers(1, &EBO);               // new
 
-         0.7f, -0.7f, 1.0f,     1.0f, 1.0f,
+glBindVertexArray(VAO);
 
-        -0.7f,  0.7f, 1.0f,     0.0f, 0.0f,
+glBindBuffer(GL_ARRAY_BUFFER, VBO);
+glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 
-         0.7f,  0.7f, 1.0f,     1.0f, 0.0f
-    };
+glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);   // new
+glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
+// position
+glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
+glEnableVertexAttribArray(0);
+// texture coordinates
+glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
+glEnableVertexAttribArray(1);
 
-    // Generate VAO and VBO
-    glGenVertexArrays(1, &VAO);
-    glGenBuffers(1, &VBO);
-
-    glBindVertexArray(VAO);
-
-    glBindBuffer(GL_ARRAY_BUFFER, VBO);
-
-    glBufferData(
-        GL_ARRAY_BUFFER,
-        sizeof(vertices),
-        vertices,
-        GL_STATIC_DRAW
-    );
-
-
-    // Position attribute
-    glVertexAttribPointer(
-        0,
-        3,
-        GL_FLOAT,
-        GL_FALSE,
-        5 * sizeof(float),
-        (void*)0
-    );
-
-    glEnableVertexAttribArray(0);
-
-
-    // Texture coordinate attribute
-    glVertexAttribPointer(
-        1,
-        2,
-        GL_FLOAT,
-        GL_FALSE,
-        5 * sizeof(float),
-        (void*)(3 * sizeof(float))
-    );
-
-    glEnableVertexAttribArray(1);
-
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    glBindVertexArray(0);
-
+glBindBuffer(GL_ARRAY_BUFFER, 0);
+glBindVertexArray(0); 
 
     // -------------------------------
     // Create OpenGL Texture
@@ -907,9 +913,9 @@ if (measureFrame)
 }
 
     // Clear previous frame
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);    
 
-    glClear(GL_COLOR_BUFFER_BIT);
 
 
     // Activate shader program
@@ -970,7 +976,7 @@ if (measureFrame)
     float aspectRatio = (float)imgWidth / (float)imgHeight;
 
     glm::mat4 projection = glm::perspective(
-        glm::radians(45.0f),
+        glm::radians(30.0f),
         aspectRatio,
         0.1f,
         100.0f
@@ -1010,11 +1016,7 @@ if (measureFrame)
 
 
     // Draw quad
-    glDrawArrays(
-        GL_TRIANGLE_STRIP,
-        0,
-        4
-    );
+glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_INT, 0);
 	if (measureFrame)
 {
     glEndQuery(GL_TIME_ELAPSED);
@@ -1047,8 +1049,11 @@ current = 1 - current;
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, hudTexture);
     glBindVertexArray(hudVAO);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-
+    glDrawArrays(
+        GL_TRIANGLE_STRIP,
+        0,
+        4
+    );
     glBindVertexArray(0);
     glBindTexture(GL_TEXTURE_2D, 0);
     //glDisable(GL_BLEND);
@@ -1147,6 +1152,11 @@ if (hudVAO != 0)
 
             VAO = 0;
         }
+if (EBO != 0)
+{
+    glDeleteBuffers(1, &EBO);
+    EBO = 0;
+}
 
 
         // Delete shader program
