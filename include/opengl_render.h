@@ -33,6 +33,10 @@ private:
     int imgHeight;
     int channels;
     int selectedFilter;
+GLuint timeQuery[2];
+int current;
+bool firstFrame;
+double gpuDrawMs;
     	
     int blurRadius;
 bool increaseRadiusKeyPressed;
@@ -67,6 +71,7 @@ public:
 
     // Update texture using PBO
     bool updateTexture();
+double getGpuDrawMs() ;
 
     void render();
 
