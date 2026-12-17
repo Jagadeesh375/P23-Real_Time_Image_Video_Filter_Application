@@ -1,7 +1,7 @@
 #include <iostream>
 #include <iomanip>
 #include <cstring>
-
+#include <cstdlib>
 #include <cuda_runtime.h>
 
 #include "application.h"
@@ -45,6 +45,7 @@ Application::Application()
     d_input = nullptr;
 
     inputBytes = 0;
+     cleanupDone = false;
 
     capturedFrames = 0;//Total number of frames captured from the camera
     processedFrames = 0;//Total number of frames processed by the selected CUDA filter
@@ -80,7 +81,6 @@ bool Application::initialize(const char* filterName)
 {
     if (initialized)
         return true;
-
 
     if (strcmp(filterName, "invert") == 0)
     {
@@ -445,6 +445,8 @@ void Application::run()
         cerr << "Application is not initialized\n";
         return;
     }
+//	int lastTestedFilter = -1;
+//	int lastTestedRadius = -1;
 
 
     while (!renderer.windowShouldClose())
@@ -521,6 +523,104 @@ void Application::run()
         executeFilter(pboOutput);
 
         processedFrames++;
+
+	// TP-02: CPU and GPU output validation
+
+int blurRadius = renderer.getBlurRadius();
+/*
+if (lastTestedFilter != selectedFilter ||
+    lastTestedRadius != blurRadius)
+{
+    cv::Mat gpuOutput(imgHeight, imgWidth, CV_8UC3);
+    cv::Mat cpuOutput;
+
+    // 1. Copy GPU output to CPU
+
+    cudaError_t copyError = cudaMemcpy(
+        gpuOutput.data,
+        pboOutput,
+        inputBytes,
+        cudaMemcpyDeviceToHost
+    );
+
+    if (copyError != cudaSuccess)
+    {
+        cerr << "GPU output copy failed: "
+             << cudaGetErrorString(copyError) << endl;
+
+        renderer.unmapPBO();
+        break;
+    }
+
+    // 2. Generate CPU reference output
+
+    if (selectedFilter == 0)
+    {
+        cv::bitwise_not(frame, cpuOutput);
+    }
+    else if (selectedFilter == 1)
+    {
+        int size = 2 * blurRadius + 1;
+
+        cv::blur(
+            frame,
+            cpuOutput,
+            cv::Size(size, size),
+            cv::Point(-1, -1),
+            cv::BORDER_CONSTANT
+        );
+    }
+    else if (selectedFilter == 2)
+    {
+        cv::cvtColor(frame, cpuOutput, cv::COLOR_BGR2GRAY);
+
+  	  cv::cvtColor(
+            cpuOutput,
+            cpuOutput,
+            cv::COLOR_GRAY2BGR
+        );
+    }
+
+    // 3. Compare CPU and GPU output
+
+    int mismatches = 0;
+    int tolerance = 1;
+
+    if (selectedFilter == 0)
+        tolerance = 0;
+
+    for (size_t i = 0; i < inputBytes; i++)
+    {
+        int difference = std::abs(
+            (int)cpuOutput.data[i] -
+            (int)gpuOutput.data[i]
+        );
+
+        if (difference > tolerance)
+        {
+            mismatches++;
+        }
+    }
+
+    // 4. Display validation results
+
+    cout << "\n===== TP-02 FILTER VALIDATION =====" << endl;
+
+    cout << "Filter: " << selectedFilter << endl;
+    cout << "Blur Radius: " << blurRadius << endl;
+    cout << "Compared Values: " << inputBytes << endl;
+    cout << "Mismatched Values: " << mismatches << endl;
+
+    if (mismatches == 0)
+        cout << "Result: PASS" << endl;
+    else
+        cout << "Result: FAIL" << endl;
+
+    cout << "===================================" << endl;
+
+    lastTestedFilter = selectedFilter;
+    lastTestedRadius = blurRadius;
+}*/
 
 
         // Update previous filter only when a different filter
@@ -606,6 +706,11 @@ void Application::cleanup()
 {
     // Cleanup CUDA filters
 
+    if (cleanupDone)
+        return;
+
+    cleanupDone = true;
+
     if (inversionInitialized)
     {
         inversion.cleanup();
@@ -648,6 +753,7 @@ void Application::cleanup()
 
         h_input = nullptr;
         d_input = nullptr;
+	cout << "CUDA pinned host memory released successfully." << endl;
     }
 
     inputBytes = 0;
@@ -656,4 +762,10 @@ void Application::cleanup()
     imgHeight = 0;
 
     initialized = false;
+
+cout << "\n========================================" << endl;
+cout << "Application shutdown completed successfully." << endl;
+cout << "All application resources released successfully." << endl;
+cout << "Real-Time Image/Video Filter Application exited successfully." << endl;
+cout << "========================================" << endl;
 }

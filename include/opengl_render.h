@@ -29,6 +29,8 @@ private:
     // CUDA graphics resource
     cudaGraphicsResource* cudaPBO;
 
+    bool cleanupDone;
+
     // Image dimensions and channel count
     int imgWidth;
     int imgHeight;

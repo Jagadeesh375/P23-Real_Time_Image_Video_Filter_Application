@@ -5,6 +5,49 @@
 
 #define MAX_BLUR_RADIUS 7
 
+__global__ void boxBlurKernel(unsigned char *input, unsigned char *output, int width, int height,int radius)
+{
+    int x = blockIdx.x * blockDim.x + threadIdx.x;
+    int y = blockIdx.y * blockDim.y + threadIdx.y;
+
+    if(x < width && y < height)
+    {
+        int sumB = 0;
+        int sumG = 0;
+        int sumR = 0;
+
+        int count = 0;
+
+        for(int dy = -radius; dy <= radius; dy++)
+        {
+            for(int dx = -radius; dx <= radius; dx++)
+            {
+                int sx = x + dx;
+                int sy = y + dy;
+
+                if(sx >= 0 && sx < width && sy >= 0 && sy < height)
+                {
+                    int index = (sy * width + sx) * 3;
+
+                    sumB += input[index];
+                    sumG += input[index + 1];
+                    sumR += input[index + 2];
+
+                    count++;
+                }
+            }
+        }
+
+        int index = (y * width + x) * 3;
+
+        output[index]     = sumB / count;
+        output[index + 1] = sumG / count;
+        output[index + 2] = sumR / count;
+    }
+}
+
+/*
+
 __global__ void boxBlurKernel(
     const unsigned char* input,
     unsigned char* output,
@@ -103,7 +146,7 @@ __global__ void boxBlurKernel(
     }
 }
 
-
+*/
 // --------------------------------
 // Constructor
 // --------------------------------

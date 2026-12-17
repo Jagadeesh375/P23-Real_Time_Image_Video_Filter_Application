@@ -46,6 +46,8 @@ private:
 
     size_t inputBytes;
 
+    bool cleanupDone;
+
     // Performance counters
     unsigned long long capturedFrames;
     unsigned long long processedFrames;
