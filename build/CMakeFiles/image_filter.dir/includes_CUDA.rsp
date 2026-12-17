@@ -1,0 +1,1 @@
+-I"/home/mirafra/P23-Real_Time_Image_Video_Filter_Application/include" -isystem /usr/include/opencv4 -isystem "/usr/local/cuda/targets/sbsa-linux/include"

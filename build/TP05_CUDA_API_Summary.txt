@@ -1,0 +1,27 @@
+
+NOTICE: Existing SQLite export found: TP05_Pipeline.sqlite
+        It is assumed file was previously exported from: TP05_Pipeline.nsys-rep
+        Consider using --force-export=true if needed.
+
+Processing [TP05_Pipeline.sqlite] with [/opt/nvidia/nsight-systems/2025.6.3/host-linux-armv8/reports/cuda_api_sum.py]... 
+
+ ** CUDA API Summary (cuda_api_sum):
+
+ Time (%)  Total Time (ns)  Num Calls    Avg (ns)       Med (ns)      Min (ns)     Max (ns)    StdDev (ns)               Name             
+ --------  ---------------  ---------  -------------  -------------  -----------  -----------  -----------  ------------------------------
+     82.7    7,496,958,048      1,497    5,007,988.0    6,493,504.0      107,680   10,942,400  2,326,650.2  cudaEventSynchronize          
+      9.1      820,616,224      1,497      548,173.8      550,272.0      200,608    1,753,248    123,554.1  cudaGraphicsMapResources      
+      2.9      265,898,688      1,497      177,621.0      165,792.0       98,272    1,272,512     67,306.6  cudaGraphicsUnmapResources    
+      2.9      261,358,848      1,497      174,588.4      160,544.0       91,968    1,574,016    105,033.6  cudaLaunchKernel              
+      1.2      107,215,424      2,994       35,810.1       32,592.0       11,200    1,209,472     30,404.0  cudaEventRecord               
+      1.1      100,825,472          1  100,825,472.0  100,825,472.0  100,825,472  100,825,472          0.0  cudaHostAlloc                 
+      0.1       10,854,912      1,497        7,251.1        7,168.0        1,696       68,864      4,023.4  cuKernelGetName               
+      0.0        1,503,712          1    1,503,712.0    1,503,712.0    1,503,712    1,503,712          0.0  cudaGraphicsGLRegisterBuffer  
+      0.0          754,848          3      251,616.0      238,016.0      217,408      299,424     42,665.9  cuLibraryLoadData             
+      0.0          683,616          1      683,616.0      683,616.0      683,616      683,616          0.0  cudaGraphicsUnregisterResource
+      0.0          416,032          1      416,032.0      416,032.0      416,032      416,032          0.0  cudaFreeHost                  
+      0.0           53,728          6        8,954.7        2,144.0        1,248       37,920     14,466.3  cudaEventCreate               
+      0.0           38,304          6        6,384.0        3,312.0        1,920       22,400      7,951.1  cudaEventDestroy              
+      0.0           23,424          1       23,424.0       23,424.0       23,424       23,424          0.0  cuModuleGetLoadingMode        
+      0.0            5,568          3        1,856.0        1,824.0        1,344        2,400        528.7  cuLibraryGetKernel            
+

@@ -1,0 +1,3 @@
+/home/mirafra/P23-Real_Time_Image_Video_Filter_Application/build/CMakeFiles/image_filter.dir
+/home/mirafra/P23-Real_Time_Image_Video_Filter_Application/build/CMakeFiles/edit_cache.dir
+/home/mirafra/P23-Real_Time_Image_Video_Filter_Application/build/CMakeFiles/rebuild_cache.dir

@@ -138,6 +138,7 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
         cleanup();
         return false;
     }
+    glEnable(GL_DEPTH_TEST);
 	// Create two GPU timer query objects
 glGenQueries(2, timeQuery);
     // Create HUD texture

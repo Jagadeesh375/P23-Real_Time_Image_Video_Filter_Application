@@ -1,0 +1,518 @@
+========= COMPUTE-SANITIZER
+Camera object created
+
+===== Camera Information =====
+Camera Device : /dev/video0
+Backend       : V4L2
+Resolution    : 640 x 480
+Pixel Format  : BGR
+Channels      : 3
+Frame Size    : 921600 bytes
+Reported FPS  : 30
+Camera initialized successfully
+
+Camera initialized successfully
+Width       : 640
+Height      : 480
+Channels    : 3 (BGR)
+Pinned input memory allocated successfully
+Input memory size: 921600 bytes
+
+========== MEMORY INFORMATION ==========
+Host Pointer: 0x1023e4000
+Device Pointer: 0x1023e4000
+OpenCV Frame Pointer: 0x1023e4000
+Allocated Memory: 921600 bytes
+========================================
+Inversion initialized successfully
+Grayscale initialized successfully
+BoxBlur initialized successfully
+OpenGL initialized successfully
+Texture created successfully
+PBO created successfully
+CUDA-OpenGL PBO registered successfully
+Number of channels: 3
+
+Application initialized successfully
+Initial filter: INVERSION
+
+Keyboard controls:
+I - Inversion
+B - Box Blur
+G - Grayscale
+ESC - Exit
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : INVERSION
+Previous Filter : NONE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 4.84
+PBO Map         : 0.29
+PBO Unmap       : 0.11
+Texture Update  : 0.13
+OpenGL Render   : 0.54
+
+FRAME RATES
+Camera FPS      : 33.35
+Processing FPS  : 33.35
+Rendering FPS   : 33.35
+Application FPS : 33.35
+
+FRAME COUNTS
+Captured Frames : 34
+Processed Frames: 34
+Rendered Frames : 34
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : INVERSION
+Previous Filter : NONE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 4.85
+PBO Map         : 0.32
+PBO Unmap       : 0.13
+Texture Update  : 0.14
+OpenGL Render   : 1.12
+
+FRAME RATES
+Camera FPS      : 30.86
+Processing FPS  : 30.86
+Rendering FPS   : 30.86
+Application FPS : 32.11
+
+FRAME COUNTS
+Captured Frames : 65
+Processed Frames: 65
+Rendered Frames : 65
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : INVERSION
+Previous Filter : NONE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 6.60
+PBO Map         : 0.34
+PBO Unmap       : 0.13
+Texture Update  : 0.15
+OpenGL Render   : 0.73
+
+FRAME RATES
+Camera FPS      : 30.73
+Processing FPS  : 30.73
+Rendering FPS   : 30.73
+Application FPS : 31.65
+
+FRAME COUNTS
+Captured Frames : 96
+Processed Frames: 96
+Rendered Frames : 96
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : GRAYSCALE
+Previous Filter : INVERSION
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 5.47
+PBO Map         : 0.33
+PBO Unmap       : 0.13
+Texture Update  : 0.17
+OpenGL Render   : 0.68
+
+FRAME RATES
+Camera FPS      : 30.60
+Processing FPS  : 30.60
+Rendering FPS   : 30.60
+Application FPS : 31.39
+
+FRAME COUNTS
+Captured Frames : 127
+Processed Frames: 127
+Rendered Frames : 127
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 52.21
+PBO Map         : 0.12
+PBO Unmap       : 0.17
+Texture Update  : 0.10
+OpenGL Render   : 0.42
+
+FRAME RATES
+Camera FPS      : 20.09
+Processing FPS  : 20.09
+Rendering FPS   : 20.09
+Application FPS : 29.07
+
+FRAME COUNTS
+Captured Frames : 148
+Processed Frames: 148
+Rendered Frames : 148
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : INVERSION
+Previous Filter : BOX BLUR
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 6.62
+PBO Map         : 0.28
+PBO Unmap       : 0.13
+Texture Update  : 0.13
+OpenGL Render   : 0.65
+
+FRAME RATES
+Camera FPS      : 28.44
+Processing FPS  : 28.44
+Rendering FPS   : 28.44
+Application FPS : 28.96
+
+FRAME COUNTS
+Captured Frames : 177
+Processed Frames: 177
+Rendered Frames : 177
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 52.16
+PBO Map         : 0.14
+PBO Unmap       : 0.16
+Texture Update  : 0.10
+OpenGL Render   : 0.43
+
+FRAME RATES
+Camera FPS      : 23.79
+Processing FPS  : 23.79
+Rendering FPS   : 23.79
+Application FPS : 28.23
+
+FRAME COUNTS
+Captured Frames : 201
+Processed Frames: 201
+Rendered Frames : 201
+Box Blur radius: 4 (kernel: 9x9)
+Box Blur radius: 5 (kernel: 11x11)
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 108.86
+PBO Map         : 0.22
+PBO Unmap       : 0.23
+Texture Update  : 0.11
+OpenGL Render   : 0.46
+
+FRAME RATES
+Camera FPS      : 15.68
+Processing FPS  : 15.68
+Rendering FPS   : 15.68
+Application FPS : 26.57
+
+FRAME COUNTS
+Captured Frames : 218
+Processed Frames: 218
+Rendered Frames : 218
+Box Blur radius: 6 (kernel: 13x13)
+Box Blur radius: 7 (kernel: 15x15)
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 191.22
+PBO Map         : 0.31
+PBO Unmap       : 0.18
+Texture Update  : 0.10
+OpenGL Render   : 0.43
+
+FRAME RATES
+Camera FPS      : 6.21
+Processing FPS  : 6.21
+Rendering FPS   : 6.21
+Application FPS : 24.11
+
+FRAME COUNTS
+Captured Frames : 225
+Processed Frames: 225
+Rendered Frames : 225
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 191.17
+PBO Map         : 0.16
+PBO Unmap       : 0.17
+Texture Update  : 0.10
+OpenGL Render   : 0.44
+
+FRAME RATES
+Camera FPS      : 5.19
+Processing FPS  : 5.19
+Rendering FPS   : 5.19
+Application FPS : 22.03
+
+FRAME COUNTS
+Captured Frames : 231
+Processed Frames: 231
+Rendered Frames : 231
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 191.51
+PBO Map         : 0.19
+PBO Unmap       : 0.23
+Texture Update  : 0.11
+OpenGL Render   : 0.94
+
+FRAME RATES
+Camera FPS      : 5.19
+Processing FPS  : 5.19
+Rendering FPS   : 5.19
+Application FPS : 20.35
+
+FRAME COUNTS
+Captured Frames : 237
+Processed Frames: 237
+Rendered Frames : 237
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 191.11
+PBO Map         : 0.13
+PBO Unmap       : 0.18
+Texture Update  : 0.10
+OpenGL Render   : 0.44
+
+FRAME RATES
+Camera FPS      : 5.19
+Processing FPS  : 5.19
+Rendering FPS   : 5.19
+Application FPS : 18.98
+
+FRAME COUNTS
+Captured Frames : 243
+Processed Frames: 243
+Rendered Frames : 243
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 191.04
+PBO Map         : 0.12
+PBO Unmap       : 0.20
+Texture Update  : 0.10
+OpenGL Render   : 0.44
+
+FRAME RATES
+Camera FPS      : 5.19
+Processing FPS  : 5.19
+Rendering FPS   : 5.19
+Application FPS : 17.84
+
+FRAME COUNTS
+Captured Frames : 249
+Processed Frames: 249
+Rendered Frames : 249
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 192.64
+PBO Map         : 0.17
+PBO Unmap       : 0.21
+Texture Update  : 0.11
+OpenGL Render   : 0.45
+
+FRAME RATES
+Camera FPS      : 5.14
+Processing FPS  : 5.14
+Rendering FPS   : 5.14
+Application FPS : 16.86
+
+FRAME COUNTS
+Captured Frames : 255
+Processed Frames: 255
+Rendered Frames : 255
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 191.13
+PBO Map         : 0.14
+PBO Unmap       : 0.20
+Texture Update  : 0.10
+OpenGL Render   : 0.51
+
+FRAME RATES
+Camera FPS      : 5.15
+Processing FPS  : 5.15
+Rendering FPS   : 5.15
+Application FPS : 16.02
+
+FRAME COUNTS
+Captured Frames : 261
+Processed Frames: 261
+Rendered Frames : 261
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 192.32
+PBO Map         : 0.16
+PBO Unmap       : 0.20
+Texture Update  : 0.10
+OpenGL Render   : 0.44
+
+FRAME RATES
+Camera FPS      : 5.16
+Processing FPS  : 5.16
+Rendering FPS   : 5.16
+Application FPS : 15.30
+
+FRAME COUNTS
+Captured Frames : 267
+Processed Frames: 267
+Rendered Frames : 267
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 192.13
+PBO Map         : 0.16
+PBO Unmap       : 0.22
+Texture Update  : 0.10
+OpenGL Render   : 0.66
+
+FRAME RATES
+Camera FPS      : 5.15
+Processing FPS  : 5.15
+Rendering FPS   : 5.15
+Application FPS : 14.66
+
+FRAME COUNTS
+Captured Frames : 273
+Processed Frames: 273
+Rendered Frames : 273
+============================================
+       REAL-TIME IMAGE FILTER MONITOR
+============================================
+
+FILTER STATUS
+Current Filter  : BOX BLUR
+Previous Filter : GRAYSCALE
+
+EXECUTION TIMES (ms)
+Camera Capture  : 0.00
+CUDA Kernel     : 191.07
+PBO Map         : 0.18
+PBO Unmap       : 0.20
+Texture Update  : 0.11
+OpenGL Render   : 0.47
+
+FRAME RATES
+Camera FPS      : 5.14
+Processing FPS  : 5.14
+Rendering FPS   : 5.14
+Application FPS : 14.10
+
+FRAME COUNTS
+Captured Frames : 279
+Processed Frames: 279
+Rendered Frames : 279
+Camera released successfully
+========= LEAK SUMMARY: 0 bytes leaked in 0 allocations
+========= ERROR SUMMARY: 0 errors
