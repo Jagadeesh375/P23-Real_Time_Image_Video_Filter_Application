@@ -46,20 +46,20 @@ Application::Application()
 
     inputBytes = 0;
 
-    capturedFrames = 0;
-    processedFrames = 0;
-    renderedFrames = 0;
+    capturedFrames = 0;//Total number of frames captured from the camera
+    processedFrames = 0;//Total number of frames processed by the selected CUDA filter
+    renderedFrames = 0;//Total number of frames rendered using OpenGL
 
-    captureTimeMs = 0.0;
-    kernelTimeMs = 0.0;
-    pboMapTimeMs = 0.0;
-    pboUnmapTimeMs = 0.0;
-    textureUpdateTimeMs = 0.0;
-    renderTimeMs = 0.0;
+    captureTimeMs = 0.0;//Time taken to capture a frame using OpenCV VideoCapture
+    kernelTimeMs = 0.0;//Time taken by the selected CUDA kernel to execute
+    pboMapTimeMs = 0.0;//Time taken to map the OpenGL Pixel Buffer Object (PBO) for CUDA access
+    pboUnmapTimeMs = 0.0;//Time taken to unmap the PBO after CUDA processing
+    textureUpdateTimeMs = 0.0;//Time taken by the OpenGL texture update
+    renderTimeMs = 0.0;//	Time taken by the OpenGL rendering operation
 
-    cameraFPS = 0.0;
-    processingFPS = 0.0;
-    renderingFPS = 0.0;
+    cameraFPS = 0.0;//Number of frames captured per second.
+    processingFPS = 0.0;//Number of frames processed by CUDA per second.
+    renderingFPS = 0.0;//Number of frames rendered by OpenGL per second.
     applicationFPS = 0.0;
 
     previousCapturedFrames = 0;
