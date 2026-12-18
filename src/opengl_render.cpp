@@ -386,14 +386,14 @@ bool OpenGLRenderer::initialize(int width, int height, int selectedFilter)
 
 	glGenVertexArrays(1, &VAO);
 	glGenBuffers(1, &VBO);
-	glGenBuffers(1, &EBO);               // new
+	glGenBuffers(1, &EBO);               
 
 	glBindVertexArray(VAO);
 
 	glBindBuffer(GL_ARRAY_BUFFER, VBO);
 	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
 
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);   // new
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO);   
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
 
 	// position
@@ -511,15 +511,6 @@ void OpenGLRenderer::updatePerformanceHUD(
 			CV_8UC4,
 			cv::Scalar(0, 0, 0, 0)
 			);
-
-	// Draw semi-transparent background
-	cv::rectangle(
-			hudImage,
-			cv::Point(0, 0),
-			cv::Point(399, 149),
-			cv::Scalar(25, 25, 25, 210),
-			cv::FILLED
-		     );
 
 	// Format FPS
 	ostringstream fpsText;
@@ -1055,8 +1046,7 @@ void OpenGLRenderer::render()
 			glm::value_ptr(hudMVP)
 			);
 
-	//glEnable(GL_BLEND);
-	//glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	
 
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, hudTexture);
@@ -1068,7 +1058,7 @@ void OpenGLRenderer::render()
 		    );
 	glBindVertexArray(0);
 	glBindTexture(GL_TEXTURE_2D, 0);
-	//glDisable(GL_BLEND);
+	
 	glfwSwapBuffers(window);
 
 }
